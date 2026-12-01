@@ -3,6 +3,7 @@ import type { CampusJson, Vec2 } from './types';
 
 interface GateLayout {
   name: string;
+  access: string;
   /** 既存道路に沿って外から構内に向かう単位ベクトル */
   inward: Vec2;
   /** 門を見渡せる歩行者の到着点 [前方, 右] */
@@ -14,9 +15,9 @@ export interface CampusGate extends GateLayout {
 }
 
 const layouts: GateLayout[] = [
-  { name: 'すずかけ門', inward: [gateForward.x, gateForward.z], arrival: [-6.7, -0.45] },
-  { name: '長津田門', inward: [-0.234, 0.972], arrival: [-8.1, 5.5] },
-  { name: '岡部門', inward: [-1, 0], arrival: [-8, -1.8] },
+  { name: 'すずかけ門', access: '徒歩・自転車の入口', inward: [gateForward.x, gateForward.z], arrival: [-6.7, -0.45] },
+  { name: '長津田門', access: '車両入口・守衛所側に歩道', inward: [-0.234, 0.972], arrival: [-8.1, 5.5] },
+  { name: '岡部門', access: '徒歩・自転車の入口', inward: [-1, 0], arrival: [-8, -1.8] },
 ];
 
 // 大学の「入口（門）」に掲載された3か所をOSMの名前付き gate に対応させる。

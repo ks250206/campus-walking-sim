@@ -512,7 +512,7 @@ export class Simulator {
     if (this.placeTimer <= 0) {
       this.placeTimer = 0.4;
       this.place = this.describePlace(p.x, p.z);
-      this.placeNote = campusNote(this.place);
+      this.placeNote = this.gates.find((g) => g.name === this.place)?.access ?? campusNote(this.place);
     }
     if (this.hudTimer <= 0 && this.onHud) {
       this.hudTimer = 0.1;
