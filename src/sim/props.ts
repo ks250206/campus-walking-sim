@@ -4,15 +4,17 @@ import { CanvasSource, Texture } from 'pixi.js';
 import type { CollisionWorld } from './collision';
 import type { Decks } from './decks';
 import type { CampusExtras, StairSpec, TunnelSpec, WoodDeckSpec } from './extras';
-import { approachLength, approachPoint, entranceHedge, gateForward, gatePoint, okabeBeds, okabeHedge } from './gateApproach';
+import { approachLength, approachPoint, entranceHedge, gateForward, gatePoint, underpassWalk, okabeBeds, okabeHedge } from './gateApproach';
 import { addGateModels } from './gateModels';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon, signedDistanceToPolygon } from './heightfield';
-import { doorNormal, entrancePoint, forkDistance, rampOut, rampPoint, woodlandPath } from './j23Approach';
+import { doorNormal, entrancePoint, forkDistance, rearCourtPoint, rampOut, rampPoint, woodlandPath } from './j23Approach';
 import { MeshBuilder, linearRgb } from './meshBuilder';
+import { avenueWall, g1Tree } from './suzukakeWalk';
+import { parkedCars } from './parking';
 import { hash2, mulberry32 } from './rng';
 import { deckBit, surfaceBit } from './shaderBits';
-import type { AreaData, CampusData, CampusJson, RoadData } from './types';
+import type { CampusData, CampusJson, RoadData } from './types';
 
 export interface PropsResult {
   node: Container3D;
@@ -91,8 +93,12 @@ export function buildProps(data: CampusData, hf: Heightfield, collision: Collisi
   addTennisCourts(mb, json, hf, collision);
   addGate(mb, signMesh, signs, hf, collision);
   addGateApproach(mb, hf, collision);
+  addWalkNotices(mb, signMesh, signs, hf, collision);
+  addWalkVerges(mb, hf, collision);
+  addG1TreeDetails(mb, hf, collision);
   addGateModels(mb, extras.gates, hf, collision);
   addJ23Entrance(mb, signMesh, signs, hf, collision);
+  addJ23RearEntrance(mb, hf, collision);
   addBuildingSigns(mb, signMesh, signs, json, hf, campusRoads, collision);
   const lampPositions = addLamps(mb, lamps, hf, campusRoads, lampBlocked, collision);
   addCars(mb, json, hf, collision);
@@ -875,6 +881,146 @@ function pavingBand(
   }
 }
 
+function addG1TreeDetails(mb: MeshBuilder, hf: Heightfield, collision: CollisionWorld): void {
+  // 終点の妻面。樹冠を支える分枝、三脚の支柱、木の手前の丸い標識。
+  const [cx, cz] = g1Tree,
+    base = hf.heightAt(cx, cz);
+  for (const angle of [0.3, 2.5, 4.6]) {
+    const dx = Math.cos(angle),
+      dz = Math.sin(angle);
+    setHex(mb, 0x514437);
+    railSpan(mb, [cx + dx * 0.17, base + 2.7, cz + dz * 0.17], [cx + dx * 1.95, base + 6.8, cz + dz * 1.95], 0.21);
+    setHex(mb, 0x665642);
+    railSpan(mb, [cx + dx * 1.48, base, cz + dz * 1.48], [cx + dx * 0.28, base + 2.7, cz + dz * 0.28], 0.105);
+    collision.addCircle(cx + dx * 1.48, cz + dz * 1.48, 0.075, base + 0.6);
+  }
+  const x = cx + 0.1,
+    z = cz - 2.72,
+    y = hf.heightAt(x, z);
+  setHex(mb, 0xc8c9c3);
+  mb.cylinder(x, y - 0.05, z, 0.044, 0.044, 2.36, 10, true);
+  // 表の赤縁と青い面、裏の亜鉛板。小さな文字は動画からは判別しにくい。
+  for (const [radius, depth, color] of [
+    [0.34, 0, 0xbbbdb6],
+    [0.325, 0.036, 0xb4464c],
+    [0.251, 0.04, 0x485a78],
+  ]) {
+    setHex(mb, color);
+    const normal = depth === 0 ? 1 : -1;
+    const center = mb.vertex(x, y + 2.14, z - depth, 0, 0, normal);
+    for (let i = 0; i <= 24; i++) {
+      const angle = (i * Math.PI) / 12;
+      const edge = mb.vertex(x + radius * Math.cos(angle), y + 2.14 + radius * Math.sin(angle), z - depth, 0, 0, normal);
+      if (i > 0) {
+        if (normal === 1) mb.tri(center, edge - 1, edge);
+        else mb.tri(center, edge, edge - 1);
+      }
+    }
+  }
+  collision.addCircle(x, z, 0.055, y + 2.48);
+}
+
+/** 駅から来る人に向く高架出口の掲示板と、野営場の生垣に沿う横向きの掲示面。 */
+function addWalkNotices(mb: MeshBuilder, signMesh: MeshBuilder, signs: SignAtlas, hf: Heightfield, collision: CollisionWorld): void {
+  // 動画から読めるのは掲示枠・用紙の配置まで。文字情報は追加しない。
+  const posters = signs.add(144, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#9b9d96';
+    ctx.fillRect(0, 0, w, h);
+    const colors = ['#dadbd2', '#f4efe1', '#bbcbd2', '#efd7c4', '#d0c5b6', '#d9d9cb'];
+    for (let i = 0; i < 6; i++) {
+      const x = 5 + (i % 3) * 46,
+        y = 5 + Math.floor(i / 3) * 59;
+      ctx.fillStyle = colors[i];
+      ctx.fillRect(x, y, 42, 54);
+      ctx.fillStyle = i % 2 ? '#909a94' : '#79858a';
+      ctx.fillRect(x + 4, y + 6, 34, 3);
+      ctx.fillStyle = i % 2 ? '#b8bca7' : '#a5b2bd';
+      ctx.fillRect(x + 5, y + 14, 32, 18);
+      ctx.fillStyle = '#aaa89d';
+      for (let t = 0; t < 3; t++) ctx.fillRect(x + 4, y + 37 + t * 4, 29 - t * 3, 1);
+    }
+  });
+  function board(x: number, z: number, nx: number, nz: number, w: number, solid: boolean) {
+    const y = hf.heightAt(x, z),
+      tx = nz,
+      tz = -nx,
+      rot = Math.atan2(-tz, tx);
+    if (solid) {
+      setHex(mb, 0x686b68);
+      mb.box(x, y - 0.05, z, w + 0.15, 2.12, 0.44, rot);
+    } else {
+      setHex(mb, 0x7b8080);
+      for (const side of [-1, 1]) mb.box(x + tx * side * (w / 2 - 0.1), y - 0.08, z + tz * side * (w / 2 - 0.1), 0.075, 1.91, 0.075, rot);
+    }
+    const front = solid ? 0.235 : 0.09;
+    setHex(mb, solid ? 0x656865 : 0xa3a9a7);
+    mb.box(x + nx * (front - 0.08), y + 0.73, z + nz * (front - 0.08), w, 1.21, 0.16, rot);
+    addSignQuad(signMesh, x + nx * front * 1.01, y + 1.335, z + nz * front * 1.01, w - 0.085, 1.12, nx, nz, posters);
+    collision.addSegment(x - (tx * w) / 2, z - (tz * w) / 2, x + (tx * w) / 2, z + (tz * w) / 2, y + 2);
+  }
+  board(-175.6, -117.8, -0.868, -0.496, 1.62, true);
+  const from = okabeHedge[1],
+    to = okabeHedge[2];
+  const len = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const nx = (to[1] - from[1]) / len,
+    nz = -(to[0] - from[0]) / len;
+  for (const t of [0.29, 0.48, 0.67]) {
+    board(from[0] + (to[0] - from[0]) * t + nx * 1.08, from[1] + (to[1] - from[1]) * t + nz * 1.08, nx, nz, 2.19, false);
+  }
+}
+
+function addWalkVerges(mb: MeshBuilder, hf: Heightfield, collision: CollisionWorld): void {
+  // 橋の下の右手にコンクリートの笠木。壁は歩道の折れに沿って段状に低くなる。
+  for (let i = 1; i < 3; i++) {
+    const [ax, az] = underpassWalk[i - 1],
+      [bx, bz] = underpassWalk[i];
+    const len = Math.hypot(bx - ax, bz - az),
+      dx = (bx - ax) / len,
+      dz = (bz - az) / len;
+    const count = Math.ceil(len / 2.6);
+    for (let j = 0; j < count; j++) {
+      const t = (j + 0.5) / count,
+        x = ax + (bx - ax) * t - dz * 2.48,
+        z = az + (bz - az) * t + dx * 2.48;
+      const y = hf.heightAt(x, z),
+        h = i === 1 ? 1.38 : 1.26 - 0.42 * t,
+        rot = Math.atan2(-dz, dx);
+      setHex(mb, 0xb6b6ab);
+      mb.box(x, y - 0.35, z, len / count + 0.025, h + 0.35, 0.34, rot);
+      setHex(mb, 0xd6d4c5);
+      mb.box(x, y + h, z, len / count + 0.04, 0.12, 0.46, rot);
+    }
+    collision.addSegment(
+      ax - dz * 2.48,
+      az + dx * 2.48,
+      bx - dz * 2.48,
+      bz + dx * 2.48,
+      Math.max(hf.heightAt(ax, az), hf.heightAt(bx, bz)) + 1.5,
+    );
+  }
+  for (let i = 1; i < avenueWall.length; i++) {
+    const [ax, az] = avenueWall[i - 1],
+      [bx, bz] = avenueWall[i];
+    const len = Math.hypot(bx - ax, bz - az),
+      n = Math.ceil(len / 2.2),
+      rot = Math.atan2(az - bz, bx - ax);
+    for (let j = 0; j < n; j++) {
+      const t = (j + 0.5) / n,
+        x = ax + (bx - ax) * t,
+        z = az + (bz - az) * t,
+        y = hf.heightAt(x, z);
+      const h = 0.76 + 0.5 * Math.sin((Math.PI * (i - 1 + t)) / (avenueWall.length - 1));
+      setHex(mb, 0x74776b);
+      mb.box(x, y - 0.38, z, len / n + 0.015, h + 0.38, 0.29, rot);
+      setHex(mb, 0x9a9b8c);
+      mb.box(x, y + h, z, len / n + 0.025, 0.09, 0.38, rot);
+    }
+    collision.addSegment(ax, az, bx, bz, Math.max(hf.heightAt(ax, az), hf.heightAt(bx, bz)) + 1.2);
+  }
+  pavingBand(mb, hf, underpassWalk, -0.85, 0.31, 0xc7a25b, 0.036, 0.008);
+  for (const side of [-0.09, 0, 0.09]) pavingBand(mb, hf, underpassWalk, -0.85 + side, 0.023, 0xdfbc72, 0.047);
+}
+
 /** 写真7の車止めは中央の1本が構内寄り。左右の間を歩いて通り抜けられる。 */
 function addGateApproach(mb: MeshBuilder, hf: Heightfield, collision: CollisionWorld): void {
   const ground = (along: number, right: number, lift = 0): number[] => {
@@ -1197,6 +1343,53 @@ function addJ23Entrance(mb: MeshBuilder, signMesh: MeshBuilder, signs: SignAtlas
   }
 }
 
+function addJ23RearEntrance(mb: MeshBuilder, hf: Heightfield, collision: CollisionWorld): void {
+  const rot = Math.atan2(doorNormal[0], doorNormal[1]);
+  // 公式の3階玄関3。奥のガラス戸まで廊下が続き、庇と側壁の下を歩ける。
+  const rearY = hf.heightAt(...rearCourtPoint(-37));
+  const rearBox = (out: number, side: number, up: number, width: number, height: number, depth: number, color: number): void => {
+    const [x, z] = rearCourtPoint(out, side);
+    setHex(mb, color);
+    mb.box(x, rearY + up, z, width, height, depth, rot, true, true);
+  };
+  const middle = 0.66;
+  rearBox(-25.5, middle, 3.25, 5.55, 0.54, 20.3, 0xbfc0bd);
+  rearBox(-35.8, middle, 2.91, 6.45, 0.3, 2.1, 0xd1d2ce);
+  for (const side of [middle - 2.46, middle + 2.46]) {
+    rearBox(-24.75, side, 0, 0.24, 3.3, 19.9, 0xcacac5);
+    collision.addSegment(...rearCourtPoint(-34.7, side), ...rearCourtPoint(-14.8, side), rearY + 3.3);
+    for (let out = -32.8; out < -16; out += 3.2) rearBox(out, side + (side < middle ? 0.13 : -0.13), 1.16, 0.05, 1.22, 2.35, 0x919c9f);
+  }
+  // 庇の下の風除室。戸の位置で当たり判定を止める。
+  rearBox(-30.9, middle, -0.02, 4.82, 2.96, 0.2, 0x8d9697);
+  for (const side of [-1.08, 0, 1.08, 2.16]) rearBox(-31.03, side, 0.11, 1.01, 2.55, 0.055, 0x425b63);
+  rearBox(-31.08, middle, 1.03, 4.55, 0.054, 0.05, 0xc8cac5);
+  collision.addSegment(...rearCourtPoint(-31.08, middle - 2.46), ...rearCourtPoint(-31.08, middle + 2.46), rearY + 2.94);
+  for (const side of [middle - 2.9, middle + 2.9]) {
+    rearBox(-35.2, side, 0, 0.2, 2.96, 0.28, 0xb5b7b6);
+    collision.addCircle(...rearCourtPoint(-35.2, side), 0.15, rearY + 2.96);
+  }
+  const pavers = [0xb38e75, 0xab9a85, 0xbda58a, 0xb99a82, 0x9d9690];
+  for (let row = 0; row < 10; row++) {
+    const out = -34.1 - row * 0.32;
+    for (let col = 0; col < 14; col++) {
+      const right = middle + (col - 6.5) * 0.46 + (row % 2) * 0.23;
+      rearBox(out, right, 0.004, 0.449, 0.027, 0.308, pavers[hash2(row, col) % pavers.length]);
+    }
+  }
+  // 玄関4は右の塔の小さな片開き扉。格子柵の脇を歩いて近寄れる。
+  rearBox(-34.9, -13.8, 0, 1.68, 2.43, 0.23, 0x969c9b);
+  rearBox(-35.03, -13.8, 0.07, 1.42, 2.27, 0.08, 0x37494c);
+  rearBox(-35.09, -13.8, 1.24, 0.62, 0.25, 0.03, 0xb9c3bc);
+  rearBox(-35.24, -13.8, 2.56, 2.05, 0.14, 1.03, 0xa9aca8);
+  for (const side of [-14.94, -12.66]) {
+    const a = rearCourtPoint(-38.1, side),
+      b = rearCourtPoint(-35.1, side);
+    addRail(mb, [a[0], rearY, a[1]], [b[0], rearY, b[1]], 0.87, 0x9fa7a7, [0.44, 0.87]);
+    collision.addSegment(...a, ...b, rearY + 0.87);
+  }
+}
+
 // ---------------------------------------------------------------- 棟名サイン
 function addBuildingSigns(
   mb: MeshBuilder,
@@ -1328,8 +1521,10 @@ function addLamps(
       while (dist < len) {
         const t = dist / len;
         const off = road.w / 2 + 0.55;
-        const x = p[i] + ex * t + (-ez / len) * off * side;
-        const z = p[i + 1] + ez * t + (ex / len) * off * side;
+        const roadX = p[i] + ex * t;
+        const roadZ = p[i + 1] + ez * t;
+        const x = roadX + (-ez / len) * off * side;
+        const z = roadZ + (ex / len) * off * side;
         dist += spacing;
         side = -side;
         if (lampBlocked(x, z)) continue;
@@ -1347,13 +1542,16 @@ function addLamps(
         setHex(mb, 0x4b5157);
         mb.cylinder(x, y - 0.2, z, 0.075, 0.055, h + 0.2, 6);
         // 灯具は道の側へ少し張り出す
-        const ax = (ez / len) * side;
-        const az = (-ex / len) * side;
+        const ax = (roadX - x) / off;
+        const az = (roadZ - z) / off;
         const armRot = Math.atan2(-az, ax);
-        mb.box(x + ax * 0.3, y + h - 0.06, z + az * 0.3, 0.7, 0.06, 0.07, armRot);
+        const reach = walk ? 0.88 : 1.4;
+        mb.box(x + (ax * reach) / 2, y + h - 0.06, z + (az * reach) / 2, reach, 0.06, 0.07, armRot);
         lamps.color(1, 1, 1, 1);
-        lamps.box(x + ax * 0.58, y + h - 0.16, z + az * 0.58, 0.46, 0.1, 0.2, armRot, true, true);
-        heads.push(x + ax * 0.58, y + h - 0.3, z + az * 0.58);
+        const headX = x + ax * reach,
+          headZ = z + az * reach;
+        lamps.box(headX, y + h - 0.16, headZ, 0.46, 0.1, 0.2, armRot, true, true);
+        heads.push(headX, y + h - 0.3, headZ);
         collision.addCircle(x, z, 0.1, y + h);
       }
       dist -= len;
@@ -1365,77 +1563,35 @@ function addLamps(
 // ---------------------------------------------------------------- 駐車している車
 function addCars(mb: MeshBuilder, json: CampusJson, hf: Heightfield, collision: CollisionWorld): void {
   const rand = mulberry32(2026);
-  for (const a of json.areas) {
-    if (a.k !== 'parking' && a.k !== 'parking_space') continue;
-    const box = boundsBox(a);
-    if (box.area < 60) continue;
-    const { ax, az, cx, cz, halfLen, halfWid } = box;
-    // 長手方向の両端の縁に沿って、車室を並べる
-    const rows = halfWid > 7.5 ? [-(halfWid - 2.7), halfWid - 2.7] : [0];
-    for (const row of rows) {
-      for (let s = -halfLen + 1.6; s <= halfLen - 1.6; s += 2.6) {
-        if (rand() > (a.k === 'parking' ? 0.52 : 0.4)) continue;
-        const x = cx + ax * s - az * row;
-        const z = cz + az * s + ax * row;
-        if (signedDistanceToPolygon(x, z, a.r) > -2.3) continue;
-        const y = hf.heightAt(x, z);
-        const facing = Math.atan2(-ax, -az) + (row < 0 ? 0 : Math.PI) + Math.PI / 2;
-        addCar(mb, x, y, z, facing, CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)], rand);
-        collision.addCircle(x, z, 1.3, y + 1.4);
-      }
-    }
+  for (const car of parkedCars(json.areas)) {
+    const { x, z, dx, dz, length, width } = car;
+    const y = hf.heightAt(x, z);
+    const tall = rand() < 0.35;
+    addCar(mb, x, y, z, Math.atan2(-dz, dx), CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)], length, width, tall);
+    collision.addRing(
+      [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ].flatMap(([u, v]) => [x + (dx * u * length) / 2 - (dz * v * width) / 2, z + (dz * u * length) / 2 + (dx * v * width) / 2]),
+      y + (tall ? 1.63 : 1.35),
+    );
   }
-}
-
-function boundsBox(a: AreaData): { ax: number; az: number; cx: number; cz: number; halfLen: number; halfWid: number; area: number } {
-  const r = a.r;
-  const n = r.length / 2;
-  let best = 0;
-  let ax = 1;
-  let az = 0;
-  let area = 0;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const dx = r[j * 2] - r[i * 2];
-    const dz = r[j * 2 + 1] - r[i * 2 + 1];
-    area += r[i * 2] * r[j * 2 + 1] - r[j * 2] * r[i * 2 + 1];
-    const l = Math.hypot(dx, dz);
-    if (l > best) {
-      best = l;
-      ax = dx / l;
-      az = dz / l;
-    }
-  }
-  let minA = Infinity;
-  let maxA = -Infinity;
-  let minB = Infinity;
-  let maxB = -Infinity;
-  for (let i = 0; i < n; i++) {
-    const pa = r[i * 2] * ax + r[i * 2 + 1] * az;
-    const pb = -r[i * 2] * az + r[i * 2 + 1] * ax;
-    minA = Math.min(minA, pa);
-    maxA = Math.max(maxA, pa);
-    minB = Math.min(minB, pb);
-    maxB = Math.max(maxB, pb);
-  }
-  const ca = (minA + maxA) / 2;
-  const cb = (minB + maxB) / 2;
-  return {
-    ax,
-    az,
-    cx: ca * ax - cb * az,
-    cz: ca * az + cb * ax,
-    halfLen: (maxA - minA) / 2,
-    halfWid: (maxB - minB) / 2,
-    area: Math.abs(area / 2),
-  };
 }
 
 /** 箱 2 つとタイヤで作る簡単な乗用車 (全長 4.3 m 前後) */
-function addCar(mb: MeshBuilder, x: number, y: number, z: number, rot: number, color: number, rand: () => number): void {
-  const len = 3.9 + rand() * 0.8;
-  const wid = 1.68 + rand() * 0.14;
-  const tall = rand() < 0.35;
+function addCar(
+  mb: MeshBuilder,
+  x: number,
+  y: number,
+  z: number,
+  rot: number,
+  color: number,
+  len: number,
+  wid: number,
+  tall: boolean,
+): void {
   setHex(mb, color);
   mb.box(x, y + 0.28, z, len, tall ? 0.72 : 0.56, wid, rot);
   // キャビン (窓ガラスの色)

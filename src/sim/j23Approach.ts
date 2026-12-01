@@ -11,6 +11,8 @@ export function entrancePoint(out: number, right: number): Vec2 {
   const [nx, nz] = doorNormal;
   return [corner[0] + nx * out + nz * (right + glassHalf), corner[1] + nz * out - nx * (right + glassHalf)];
 }
+// J1側の駐車場が3階の玄関3・4と同じ地盤。2階の坂とは別の高さで接続する。
+export const rearCourtPoint = (out: number, right = 0.66): Vec2 => entrancePoint(out, right);
 export const glassMidpoint = entrancePoint(-2.4, 0);
 
 // 航空写真の芝地の林側の縁。坂は建物の正面に対して少し斜めに取り付く。
@@ -45,7 +47,7 @@ export function addJ23Approach(json: CampusJson, hf: Heightfield, portal: { x: n
   const fork = rampPoint(forkDistance);
   const approach: Vec2[] = [[20.18, 96.3], [24, 95.9], [28.6, 99.7], [31.2, 105], [31.6, 109.8], [30.5, 114.5], rampPoint(43), fork];
   const clearings: CampusExtras['clearings'] = [];
-  const path = (points: Vec2[], width: number, startY: number, endY: number, name: string): void => {
+  const path = (points: Vec2[], width: number, startY: number, endY: number, name: string, surface = 'asphalt'): void => {
     const distances = [0];
     for (let i = 1; i < points.length; i++)
       distances.push(distances[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
@@ -66,9 +68,18 @@ export function addJ23Approach(json: CampusJson, hf: Heightfield, portal: { x: n
       });
     }
     const p = points.flat();
-    json.roads.push({ k: 'footway', w: width, p, sf: 'asphalt', c: 1, n: name, noLamps: true });
+    json.roads.push({ k: 'footway', w: width, p, sf: surface, c: 1, n: name, noLamps: true });
     clearings.push({ p, radius: width / 2 + 1.6 });
   };
+  // 玄関3の廊下は二塔の間、玄関4は駐車場から見て右の塔のブレースの下。
+  const rearFloor = hf.heightAt(...rearCourtPoint(-51));
+  const landing = [rearCourtPoint(-33, 23), rearCourtPoint(-33, -22), rearCourtPoint(-47, -22), rearCourtPoint(-47, 23)].flat();
+  const gallery = [rearCourtPoint(-34, 4.8), rearCourtPoint(-14, 4.8), rearCourtPoint(-14, -3.5), rearCourtPoint(-34, -3.5)].flat();
+  hf.flatten(landing, rearFloor, 3);
+  hf.flatten(gallery, rearFloor, 2);
+  json.areas.push({ k: 'plaza', n: 'J2・J3棟 3階玄関前', r: landing, noLamps: true }, { k: 'plaza', r: gallery, noLamps: true });
+  path([[-37.71, 182.51], rearCourtPoint(-41), rearCourtPoint(-31.6)], 3.4, rearFloor, rearFloor, 'J2・J3棟 3階玄関3', 'paved');
+  clearings.push({ p: [...rearCourtPoint(-38, 19), ...rearCourtPoint(-38, -21)], radius: 4.2 });
   const floor = tower.b + 5.2;
   const forkY = floor - 1.34;
   path(approach, 3.5, hf.heightAt(...approach[0]), forkY, 'J2・J3棟への坂');

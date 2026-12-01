@@ -48,6 +48,7 @@ export default function App() {
   const [hud, setHud] = useState<HudState>(INITIAL_HUD);
   const [touch, setTouch] = useState(() => window.matchMedia('(pointer: coarse)').matches);
   const [lockFailed, setLockFailed] = useState(false);
+  const [showWalk, setShowWalk] = useState(false);
   const [showHelp, setShowHelp] = useState(true);
   const [credits, setCredits] = useState<SourceCredit[]>([]);
 
@@ -206,12 +207,14 @@ export default function App() {
 
       {phase === 'playing' && sim && (
         <>
-          <Hud hud={hud} settings={settings} map={sim.map} showHelp={showHelp} touch={touch} />
+          <Hud showWalk={showWalk} hud={hud} settings={settings} map={sim.map} showHelp={showHelp} touch={touch} />
           {touch && <TouchControls sim={sim} flying={hud.flying} showHelp={showHelp} onToggleMap={openMap} onPause={pauseTouch} />}
         </>
       )}
 
-      {phase === 'map' && sim && <TravelMap sim={sim} hud={hud} touch={touch} onClose={closeMap} onTravel={travel} />}
+      {phase === 'map' && sim && (
+        <TravelMap showWalk={showWalk} onShowWalk={setShowWalk} sim={sim} hud={hud} touch={touch} onClose={closeMap} onTravel={travel} />
+      )}
 
       {phase === 'loading' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 bg-slate-950">

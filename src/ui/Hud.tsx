@@ -7,12 +7,14 @@ const COMPASS = ['北', '北東', '東', '南東', '南', '南西', '西', '北�
 const compassLabel = (deg: number): string => COMPASS[Math.round(deg / 45) % 8];
 
 export function Hud({
+  showWalk,
   hud,
   settings,
   map,
   showHelp,
   touch,
 }: {
+  showWalk: boolean;
   hud: HudState;
   settings: Settings;
   map: MapImage;
@@ -36,7 +38,7 @@ export function Hud({
 
       {settings.showMinimap && (
         <div className={`absolute right-4 ${touch ? 'top-[4.25rem]' : 'top-4'}`}>
-          <Minimap map={map} hud={hud} size={touch ? 96 : 184} />
+          <Minimap showWalk={showWalk} map={map} hud={hud} size={touch ? 96 : 184} />
         </div>
       )}
 

@@ -5,12 +5,16 @@ import type { TravelDestination } from '../sim/fastTravel';
 import { FullMap } from './Minimap';
 
 export function TravelMap({
+  showWalk,
+  onShowWalk,
   sim,
   hud,
   touch,
   onClose,
   onTravel,
 }: {
+  showWalk: boolean;
+  onShowWalk: (show: boolean) => void;
   sim: Simulator;
   hud: HudState;
   touch: boolean;
@@ -41,7 +45,7 @@ export function TravelMap({
           </button>
         </header>
         <div className="flex min-h-0 min-w-0 items-center justify-center">
-          <FullMap map={sim.map} hud={hud} landmarks={sim.landmarks} gates={sim.gates} destination={destination} />
+          <FullMap showWalk={showWalk} map={sim.map} hud={hud} landmarks={sim.landmarks} gates={sim.gates} destination={destination} />
         </div>
         <form
           className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 rounded-xl border border-white/15 bg-slate-950/95 p-2.5 sm:mx-auto sm:w-full sm:max-w-md"
@@ -73,6 +77,10 @@ export function TravelMap({
           >
             ファストトラベル
           </button>
+          <label className="col-span-2 mt-1 flex min-h-9 items-center gap-2 text-sm text-white/90">
+            <input type="checkbox" checked={showWalk} onChange={(e) => onShowWalk(e.target.checked)} className="accent-teal-500" />
+            すずかけ門 → G1棟の動画ルートを表示
+          </label>
           {guide && (
             <div className="col-span-2 mt-1.5 text-sm text-white/85">
               <p>

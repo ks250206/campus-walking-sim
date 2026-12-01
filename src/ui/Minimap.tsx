@@ -1,9 +1,28 @@
+import { suzukakeWalk } from '../sim/suzukakeWalk';
 import type { CampusGate } from '../sim/campusGates';
 import { useEffect, useRef } from 'react';
 import type { HudState } from '../sim/engine';
 import type { TravelDestination } from '../sim/fastTravel';
 import type { Landmark } from '../sim/types';
 import type { MapImage } from '../sim/mapImage';
+
+function drawWalk(ctx: CanvasRenderingContext2D, px: (x: number) => number, pz: (z: number) => number): void {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  suzukakeWalk.forEach(([x, z], i) => {
+    if (i === 0) ctx.moveTo(px(x), pz(z));
+    else ctx.lineTo(px(x), pz(z));
+  });
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
+  ctx.lineWidth = 2.3;
+  ctx.strokeStyle = '#087c73';
+  ctx.stroke();
+  ctx.restore();
+}
 
 function drawPlayer(ctx: CanvasRenderingContext2D, x: number, y: number, headingDeg: number, size: number): void {
   ctx.save();
@@ -24,7 +43,19 @@ function drawPlayer(ctx: CanvasRenderingContext2D, x: number, y: number, heading
 }
 
 /** 右上のミニマップ (北が上、自分を中心に半径 range m) */
-export function Minimap({ map, hud, range = 95, size }: { map: MapImage; hud: HudState; range?: number; size: number }) {
+export function Minimap({
+  map,
+  hud,
+  range = 95,
+  size,
+  showWalk,
+}: {
+  showWalk: boolean;
+  map: MapImage;
+  hud: HudState;
+  range?: number;
+  size: number;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -47,6 +78,12 @@ export function Minimap({ map, hud, range = 95, size }: { map: MapImage; hud: Hu
     const sy = (hud.z - range - map.z0) * map.scale;
     const sw = range * 2 * map.scale;
     ctx.drawImage(map.canvas, sx, sy, sw, sw, 0, 0, size, size);
+    if (showWalk)
+      drawWalk(
+        ctx,
+        (x) => size * (0.5 + (x - hud.x) / (2 * range)),
+        (z) => size * (0.5 + (z - hud.z) / (2 * range)),
+      );
     ctx.restore();
     drawPlayer(ctx, size / 2, size / 2, hud.heading, 8);
     ctx.strokeStyle = 'rgba(255,255,255,0.85)';
@@ -58,7 +95,7 @@ export function Minimap({ map, hud, range = 95, size }: { map: MapImage; hud: Hu
     ctx.font = 'bold 11px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('N', size / 2, 13);
-  }, [map, hud.x, hud.z, hud.heading, range, size]);
+  }, [map, hud.x, hud.z, hud.heading, range, size, showWalk]);
   return <canvas ref={ref} style={{ width: size, height: size }} className="rounded-full shadow-lg shadow-black/40" />;
 }
 
@@ -69,12 +106,14 @@ export function FullMap({
   landmarks,
   gates,
   destination,
+  showWalk,
 }: {
   map: MapImage;
   hud: HudState;
   landmarks: Landmark[];
   gates: CampusGate[];
   destination?: TravelDestination;
+  showWalk: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -100,6 +139,7 @@ export function FullMap({
       ctx.textAlign = 'center';
       ctx.lineJoin = 'round';
       const seen = new Set<string>();
+      if (showWalk) drawWalk(ctx, px, pz);
       for (const l of landmarks) {
         const label = l.name.replace(/(高層棟|本棟|棟)$/, '');
         if (seen.has(label)) continue;
@@ -140,6 +180,6 @@ export function FullMap({
     const observer = new ResizeObserver(draw);
     observer.observe(frame);
     return () => observer.disconnect();
-  }, [map, hud.x, hud.z, hud.heading, landmarks, gates, destination]);
+  }, [map, hud.x, hud.z, hud.heading, landmarks, gates, destination, showWalk]);
   return <canvas ref={ref} aria-hidden="true" className="rounded-lg shadow-2xl ring-1 ring-white/30" />;
 }
