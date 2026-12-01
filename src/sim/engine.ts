@@ -7,6 +7,7 @@ import { buildBuildings } from './buildings';
 import { findTravelDestinations } from './fastTravel';
 import type { TravelDestination } from './fastTravel';
 import { CollisionWorld } from './collision';
+import type { CampusGate } from './campusGates';
 import { campusNote } from './buildingStyles';
 import { Heightfield, signedDistanceToPolygon } from './heightfield';
 import { gatePoint } from './gateApproach';
@@ -64,6 +65,7 @@ export class Simulator {
   readonly hf: Heightfield;
   readonly player: Player;
   readonly sky: Sky;
+  readonly gates: CampusGate[];
   readonly landmarks: Landmark[] = [];
   readonly travelDestinations: TravelDestination[];
   /** ミニマップ・全体図の下地 */
@@ -126,7 +128,8 @@ export class Simulator {
       this.landmarks.push({ name: b.n, x: cx / (b.r.length / 2), z: cz / (b.r.length / 2), ring: b.r });
     }
 
-    this.travelDestinations = findTravelDestinations(data.json, this.landmarks, this.player);
+    this.gates = parts.gates;
+    this.travelDestinations = findTravelDestinations(data.json, this.landmarks, this.gates, this.player);
 
     this.readMsaaSupport();
     this.bindInput();
@@ -213,6 +216,7 @@ export class Simulator {
       sky,
       player,
       map: renderMapImage(json),
+      gates: extras.gates,
       facadeMaterials: buildings.facadeMaterials,
       lampMaterial: props.lampMaterial,
       lampPositions: props.lampPositions,
@@ -508,7 +512,7 @@ export class Simulator {
     if (this.placeTimer <= 0) {
       this.placeTimer = 0.4;
       this.place = this.describePlace(p.x, p.z);
-      this.placeNote = campusNote(this.place);
+      this.placeNote = this.gates.find((g) => g.name === this.place)?.access ?? campusNote(this.place);
     }
     if (this.hudTimer <= 0 && this.onHud) {
       this.hudTimer = 0.1;
@@ -544,6 +548,8 @@ export class Simulator {
   }
 
   private describePlace(x: number, z: number): string {
+    const gate = this.gates.find((g) => Math.hypot(x - g.x, z - g.z) < 10);
+    if (gate) return gate.name;
     let best: Landmark | null = null;
     let bestDist = 22;
     for (const l of this.landmarks) {
@@ -585,6 +591,7 @@ export class Simulator {
 }
 
 interface BuiltWorld {
+  gates: CampusGate[];
   hf: Heightfield;
   sky: Sky;
   player: Player;

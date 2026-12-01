@@ -1,3 +1,4 @@
+import type { CampusGate } from '../sim/campusGates';
 import { useEffect, useRef } from 'react';
 import type { HudState } from '../sim/engine';
 import type { TravelDestination } from '../sim/fastTravel';
@@ -66,11 +67,13 @@ export function FullMap({
   map,
   hud,
   landmarks,
+  gates,
   destination,
 }: {
   map: MapImage;
   hud: HudState;
   landmarks: Landmark[];
+  gates: CampusGate[];
   destination?: TravelDestination;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -107,6 +110,21 @@ export function FullMap({
         ctx.fillStyle = '#3b2a22';
         ctx.fillText(label, px(l.x), pz(l.z) + 4);
       }
+      // 門の点と名称を敷地の外側に寄せて守衛所・棟名と区別する。
+      for (const gate of gates) {
+        const x = px(gate.x);
+        const z = pz(gate.z);
+        ctx.beginPath();
+        ctx.arc(x, z, 2.8, 0, 2 * Math.PI);
+        ctx.fillStyle = '#245e4a';
+        ctx.fill();
+        const [dx, dz] = gate.inward;
+        ctx.textAlign = dx < -0.5 ? 'left' : dx > 0.5 ? 'right' : 'center';
+        const tx = x - dx * 7;
+        const tz = z - dz * 12 + 3;
+        ctx.strokeText(gate.name, tx, tz);
+        ctx.fillText(gate.name, tx, tz);
+      }
       drawPlayer(ctx, px(hud.x), pz(hud.z), hud.heading, 9);
       if (destination) {
         ctx.beginPath();
@@ -122,6 +140,6 @@ export function FullMap({
     const observer = new ResizeObserver(draw);
     observer.observe(frame);
     return () => observer.disconnect();
-  }, [map, hud.x, hud.z, hud.heading, landmarks, destination]);
+  }, [map, hud.x, hud.z, hud.heading, landmarks, gates, destination]);
   return <canvas ref={ref} aria-hidden="true" className="rounded-lg shadow-2xl ring-1 ring-white/30" />;
 }
