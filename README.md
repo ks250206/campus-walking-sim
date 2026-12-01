@@ -34,6 +34,8 @@
 
 B1・B2 高層棟は連結部で外形を分け、J1 棟側の B1 を 9 階、B2 を 11 階としました。B1 の高さは両棟の階数比からの推定です。R2-D 棟では外階段で 2 階の入口まで上がれます。[B1・B2 棟の案内](https://www.ssc.titech.ac.jp/amap/home/suzukakedai/b/b1b2bldg/)・[R2-D 棟の玄関と平面図](https://www.ssc.titech.ac.jp/amap/home/suzukakedai/r/r2annex-d/)
 
+地図の行き先を選ぶと、大学の建物案内に対応する 37 件で階数・主な施設と公式の写真・平面図を確認できます。G1 棟は玄関 1 の前、H2 棟は 1 階の生協購買が見える広場に到着します。H2 棟は地上の柱廊を通って購買の自動ドア前まで、S6 棟は東側の外階段を通って 2 階の玄関まで歩けます。[G1 棟](https://www.ssc.titech.ac.jp/amap/home/suzukakedai/g/g1bldg/)・[H1・H2 棟](https://www.ssc.titech.ac.jp/amap/home/suzukakedai/h/h1h2bldgs/)・[S6 棟](https://www.ssc.titech.ac.jp/amap/home/suzukakedai/s/s6bldg/)
+
 すずかけ台駅前広場には、すずかけ門へ向かう経路の二つの階段と手すりがあります。長津田門には車両用ゲートと守衛所前の屋根付き歩道、岡部門には縦格子の門扉と脇の歩行口があります。全体図からは、すずかけ門を含む3つの門に移動できます。
 
 そのほか、すずかけ門、すずかけホール前の広場のウッドデッキ (パーゴラ・ベンチ・車止め)、国道 246 号の高架、

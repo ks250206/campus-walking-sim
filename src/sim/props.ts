@@ -477,10 +477,11 @@ function addStairs(mb: MeshBuilder, st: StairSpec, collision: CollisionWorld): v
     addRail(mb, left, right, 1.0, 0x888f90);
     collision.addSegment(left[0], left[2], right[0], right[2], st.ay + 1.0, st.ay - thickness);
     // 壁側には玄関2の開口を残し、反対の縁から踏み外さないようにする。
-    const side = -st.width / 2;
+    const side = st.concreteSide ? st.width / 2 : -st.width / 2;
     const edge = [st.ax + nx * side, st.ay, st.az + nz * side];
-    addRail(mb, edge, left, 1.0, 0x888f90);
-    collision.addSegment(edge[0], edge[2], left[0], left[2], st.ay + 1.0, st.ay - thickness);
+    const outer = st.concreteSide ? right : left;
+    addRail(mb, edge, outer, 1.0, 0x888f90);
+    collision.addSegment(edge[0], edge[2], outer[0], outer[2], st.ay + 1.0, st.ay - thickness);
   }
   if (st.handrails === false) return;
   const half = st.width / 2;
@@ -488,7 +489,21 @@ function addStairs(mb: MeshBuilder, st: StairSpec, collision: CollisionWorld): v
   for (const side of rails) {
     const a = [st.ax + nx * side, st.ay, st.az + nz * side];
     const b = [st.bx + nx * side, st.by, st.bz + nz * side];
-    addRail(mb, a, b, 0.95, 0xcfd3d6);
+    if (st.concreteSide && side > 0) {
+      setHex(mb, 0xb1b0a6);
+      // 階段の傾斜に連続した、厚みのあるコンクリートの側壁。
+      const point = (p: number[], inset: number, lift: number) => [p[0] + nx * inset, p[1] + lift, p[2] + nz * inset];
+      const corners = (p: number[]) => [point(p, -0.07, -0.25), point(p, 0.09, -0.25), point(p, 0.09, 0.9), point(p, -0.07, 0.9)];
+      const start = corners(a),
+        end = corners(b);
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        mb.quadPoints(start[i], end[i], end[j], start[j]);
+      }
+      mb.quadPoints(end[0], end[1], end[2], end[3]);
+      mb.quadPoints(start[3], start[2], start[1], start[0]);
+      addRail(mb, a, b, 1.02, 0x989c99);
+    } else addRail(mb, a, b, 0.95, 0xcfd3d6);
     if (side === 0) continue;
     // 斜めの手すりを 4 つに分けて、それぞれの高さの範囲で当たりを付ける
     for (let k = 0; k < 4; k++) {
@@ -1091,6 +1106,24 @@ function addBuildingSigns(
     const code = b.n.replace(/(高層棟|本棟|棟)$/, '');
     if (!/^[A-Z]/.test(code) || seen.has(code)) continue;
     seen.add(code);
+    if (b.n === 'H2棟') {
+      // 玄関2-2のガラス戸脇にある購買案内。
+      const uv = signs.add(150, 100, (ctx, w, h) => {
+        ctx.fillStyle = '#f3f0e5';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#42734f';
+        ctx.fillRect(0, 0, w, 13);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#252d28';
+        ctx.font = 'bold 28px sans-serif';
+        ctx.fillText('生協購買', w / 2, 54);
+        ctx.font = '15px sans-serif';
+        ctx.fillText('CO-OP SHOP', w / 2, 80);
+      });
+      const x = 8.18,
+        z = 53.99;
+      addSignQuad(signMesh, x, hf.heightAt(x, z) + 1.52, z, 0.93, 0.62, 0.629, 0.777, uv);
+    }
     if (b.n === 'R3本棟') {
       // 中庭の写真では左端の塔屋に白い「R3」の切り文字が載る。
       const uv = signs.add(180, 104, (ctx, w, h) => {

@@ -10,6 +10,12 @@ export interface TravelDestination {
   yaw: number;
 }
 
+// 公式平面図から照合した玄関前。道路から玄関の方を向いて到着する。
+const ENTRANCES: Record<string, { arrival: [number, number]; door: [number, number] }> = {
+  G1高層棟: { arrival: [-6.9, 80.2], door: [-1.1, 84.2] },
+  H2棟: { arrival: [13.5, 62.6], door: [7.53, 54.2] },
+};
+
 const WALKABLE_ROADS = new Set(['footway', 'pedestrian', 'path', 'service']);
 const ARRIVAL_DISTANCE = 8;
 const MAX_DISTANCE = 60;
@@ -34,6 +40,15 @@ export function findTravelDestinations(json: CampusJson, landmarks: Landmark[], 
   const destinations = new Map<string, TravelDestination>();
   for (const landmark of landmarks) {
     if (destinations.has(landmark.name)) continue;
+    const entrance = ENTRANCES[landmark.name];
+    if (entrance) {
+      const [x, z] = entrance.arrival;
+      if (player.canStandAt(x, z) && !obstacles.some((ring) => pointInPolygon(x, z, ring))) {
+        const yaw = (Math.atan2(x - entrance.door[0], z - entrance.door[1]) * 180) / Math.PI;
+        destinations.set(landmark.name, { name: landmark.name, x, z, yaw });
+        continue;
+      }
+    }
     const candidates = [];
     for (const site of sites) {
       const distance = signedDistanceToPolygon(site.x, site.z, landmark.ring);

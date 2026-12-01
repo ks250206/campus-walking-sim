@@ -218,7 +218,20 @@ export const FACADE_STYLES = {
     recess: 0.15,
   },
   /** G1 棟: 濃いグレーのルーバー帯と明るい妻壁 */
-  slabG1: { ...slab, walls: [0xccc8c6], accent: 0x6b7076 },
+  slabG1: { ...slab, walls: [0xc9c7c1], accent: 0xbec2c1, winW: 0.91, winH: 0.62, sill: 0.22, louver: 0, recess: 0.18, skyTint: 0.23 },
+  entranceGlass: {
+    ...base,
+    groundH: 3,
+    floorH: 3,
+    parapet: 0,
+    winW: 1,
+    winH: 0.98,
+    sill: 0.01,
+    mullions: 1,
+    frameT: 0.02,
+    skyTint: 0.22,
+    tileStrength: 0,
+  },
   /** G2 棟: コンクリート打放し */
   slabG2: { ...slab, walls: [0xa0a3a6], accent: 0x83878b },
   /** J1 棟 */
