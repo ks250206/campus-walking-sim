@@ -202,10 +202,11 @@ export function buildBuildings(
           const plain = len < 1.1 || isEnd || cut;
           const flag = isEnd && style.ends === 'brace' && len > 10 ? 2 : plain ? 1 : 0;
           const edge = new FacadeEdge(x0, z0, tx, tz, len);
-          const face = glazed ? wallBuilder('j23Atrium') : mb;
-          if (glazed) face.color(0.58, 0.66, 0.68, 1);
-          const bays = plain ? 1 : Math.max(1, Math.round(len / (glazed ? FACADE_STYLES.j23Atrium.bayW : style.bayW)));
           const courtyard = styleId === 'slabR3' && nx < -0.5 && nz < -0.5 && len > 25;
+          const face = glazed ? wallBuilder('j23Atrium') : courtyard ? wallBuilder('r3Court') : mb;
+          if (glazed) face.color(0.58, 0.66, 0.68, 1);
+          if (courtyard) face.color(...linearRgb(FACADE_STYLES.r3Court.walls[0]));
+          const bays = plain ? 1 : Math.max(1, Math.round(len / (glazed ? FACADE_STYLES.j23Atrium.bayW : style.bayW)));
           // 中庭からは玄関1が地上1階に見え、反対の斜面には地階が露出する。
           const baseY = courtyard ? hf.heightAt(...edge.at(len * 0.49, 0.85)) : b.b;
           const scale = courtyard ? (vScale * height) / (wallTop - baseY) : vScale;

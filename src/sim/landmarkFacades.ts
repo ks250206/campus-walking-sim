@@ -134,7 +134,8 @@ export function addR3CourtyardFront(mb: MeshBuilder, edge: FacadeEdge, base: num
   for (const s of [1.4, edge.length - 1.4]) edge.box(mb, s, 0.03, top - 1.35, 2.8, 2.05, 0.6, 0xbcbcb7);
   for (let y = base + firstSlab; y < top - 1.6; y += story) {
     edge.box(mb, center, 0.55, y - 0.17, width, 0.19, 1.1, 0xa4a8a6);
-    for (let i = 0; i < 7; i++) edge.box(mb, center, 1.07, y + 0.03 + i * 0.17, width, 0.097, 0.14, 0xbac1c1);
+    edge.box(mb, center, 0.98, y + 0.05, width, 1.03, 0.045, 0x8e9796);
+    for (let i = 0; i < 7; i++) edge.box(mb, center, 1.07, y + 0.03 + i * 0.17, width, 0.105, 0.14, 0xd2d7d4);
     for (let s = 0.82; s < width; s += 3.25) edge.box(mb, s, 0.99, y, 0.075, 1.15, 0.1, 0x757d7d);
   }
 }

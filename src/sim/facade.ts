@@ -166,6 +166,23 @@ export const FACADE_STYLES = {
   },
   /** R3 高層棟: やや暗いグレー */
   slabR3: { ...slab, walls: [0xc1c1bd], accent: 0xa4abaa },
+  /** R3の中庭側。白い柱で区切られた窓の前に、別メッシュのルーバーが張り出す。 */
+  r3Court: {
+    ...slab,
+    walls: [0xd1d1c9],
+    accent: 0xc5c7c2,
+    frame: 0x8b9290,
+    glass: 0x9aabaa,
+    skyTint: 0.25,
+    winW: 0.8,
+    winH: 0.61,
+    sill: 0.23,
+    mullions: 2,
+    pilaster: 0.12,
+    band: 0.04,
+    louver: 0,
+    recess: 0.15,
+  },
   /** G1 棟: 濃いグレーのルーバー帯と明るい妻壁 */
   slabG1: { ...slab, walls: [0xccc8c6], accent: 0x6b7076 },
   /** G2 棟: コンクリート打放し */
