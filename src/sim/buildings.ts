@@ -370,19 +370,19 @@ export function buildBuildings(
 
 /** 引き違い戸の左右の鋼板、縦リブと上レール。外壁のメッシュと干渉しないよう外側へ出す。 */
 function addLoadingDoor(mb: MeshBuilder, x: number, y: number, z: number, tx: number, tz: number): void {
-  const rot = Math.atan2(-tz, tx);
-  const cx = x - tz * 0.08;
-  const cz = z + tx * 0.08;
+  const edge = new FacadeEdge(x, z, tx, tz, 4.65);
+  // 二枚の引き戸は前後のレールに載る。軒下のレール箱と足元の溝は戸幅より長い。
   for (const side of [-1, 1]) {
-    mb.color(...linearRgb(side < 0 ? 0xb4b2a8 : 0xc2c0b6));
-    mb.box(cx + tx * side * 1.08, y - 0.08, cz + tz * side * 1.08, 2.14, 3.25, 0.1, rot);
+    const out = side < 0 ? 0.115 : 0.17,
+      center = side * 1.14;
+    edge.box(mb, center, out, y - 0.07, 2.28, 3.59, 0.1, side < 0 ? 0xb9b7af : 0xc5c3b9);
+    for (let k = 0; k < 15; k++) edge.box(mb, center - 1.06 + k * 0.151, out + 0.058, y + 0.04, 0.022, 3.39, 0.036, 0xa29f95);
+    edge.box(mb, center, out + 0.061, y + 0.01, 2.26, 0.09, 0.028, 0x938e80);
   }
-  mb.color(...linearRgb(0xa5a399));
-  for (let i = -11; i <= 11; i++) {
-    mb.box(cx + tx * i * 0.18 - tz * 0.06, y, cz + tz * i * 0.18 + tx * 0.06, 0.022, 3.15, 0.025, rot);
-  }
-  mb.color(...linearRgb(0x8a8981));
-  mb.box(cx, y + 3.17, cz, 4.55, 0.12, 0.25, rot);
+  edge.box(mb, 0, 0.21, y + 3.52, 5.13, 0.16, 0.36, 0x8b8880);
+  edge.box(mb, 0, 0.26, y + 3.67, 5.25, 0.06, 0.43, 0xb9b6ac);
+  edge.box(mb, 0, 0.22, y + 0.026, 4.89, 0.026, 0.24, 0x858078);
+  edge.box(mb, 1.98, 0.232, y + 1.16, 0.1, 0.22, 0.042, 0x73746f);
 }
 
 interface Part {

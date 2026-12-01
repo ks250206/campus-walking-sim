@@ -27,7 +27,31 @@ export function gatePoint(along: number, right: number): [number, number] {
 export const okabeHedge = [
   approachPoint(0.6, 3.17),
   approachPoint(approachLength, 3.17),
-  [-96.1, -98.4],
-  [-79.4, -91.9],
-  [-101.4, -53.7],
+  [-95.9, -98.3],
+  [-79.8, -92.1],
+  [-100.9, -54.1],
 ] as const;
+
+// 正面写真では歩道の左縁に刈り込んだ面が続き、道路際では左へ直角に折れる。
+export const entranceHedge = [gatePoint(0, -8.25), gatePoint(0, -3.17), gatePoint(15.3, -3.17)];
+
+// 空中写真の舗装と植栽の境。階段脇と広場の外側に丸みのある植え込みが残る。
+export const okabeBeds: [number, number][][] = [
+  [
+    [-85.9, -79.3],
+    [-83.1, -80.1],
+    [-80.8, -78.1],
+    [-80.5, -75.6],
+    [-82, -73.5],
+    [-85.6, -72.8],
+    [-87, -74.3],
+  ],
+  [
+    [-74.6, -101.6],
+    [-71.9, -102.4],
+    [-69.2, -101],
+    [-69.5, -98.2],
+    [-72.6, -97.7],
+    [-74.9, -99.1],
+  ],
+];

@@ -40,7 +40,10 @@ export const surfaceBit: ShaderBit = {
     float flatness = abs(normal.y);
     vec2 q = mix(vec2(wp.x + wp.z, wp.y), wp.xz, flatness);
     float n1 = cwFbm(q * 0.27);
-    float n2 = cwNoise(q * 3.1);
+    // 道具や建具の細かい表面は、遠くでは平均色に溶かす。
+    float nearDetail = 1.0 - smoothstep(10.0, 32.0, distance(wp, uCameraPosition.xyz));
+    float n2 = 0.5;
+    if (nearDetail > 0.0) n2 += (cwNoise(q * 3.1) - 0.5) * nearDetail;
     albedo *= 0.84 + 0.22 * n1 + 0.10 * (n2 - 0.5);
   }
 `,

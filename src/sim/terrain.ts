@@ -24,12 +24,14 @@ const groundBit: ShaderBit = {
     float mid = 1.0 - smoothstep(40.0, 150.0, dist);
 
     vec4 mk = sampleMask(vUV);
-    vec3 col = sampleMacro(vUV).rgb;
+    vec4 ground = sampleMacro(vUV);
+    vec3 col = ground.rgb;
 
     float nLow = cwFbm(wp * 0.021 + 3.0);
     float nMid = cwFbm(wp * 0.19 + 17.0);
     float nHi = cwFbm(wp * 1.3 + 7.0);
-    float nFine = cwFbm(vec2(wp.x * 0.8 - wp.y * 0.6, wp.x * 0.6 + wp.y * 0.8) * 7.0);
+    float nFine = 0.5;
+    if (near > 0.0) nFine = cwNoise(vec2(wp.x * 0.8 - wp.y * 0.6, wp.x * 0.6 + wp.y * 0.8) * 11.0);
 
     // 草地・土: 大きなムラ + 近くでは細かい粒
     float grassy = mk.a;
@@ -45,9 +47,10 @@ const groundBit: ShaderBit = {
     vec2 pv = wp / vec2(0.2, 0.1);
     pv.x += floor(pv.y) * 0.5;
     vec2 pf = abs(fract(pv) - 0.5);
-    float joint = smoothstep(0.40, 0.5, max(pf.x, pf.y)) * near;
+    float stoneDetail = near * (1.0 - smoothstep(0.16, 0.65, max(fwidth(wp.x), fwidth(wp.y)) / 0.1));
+    float joint = smoothstep(0.40, 0.5, max(pf.x, pf.y)) * stoneDetail;
     float blockTone = cwHash(floor(pv)) - 0.5;
-    vec3 pavedCol = vec3(0.70, 0.635, 0.545) * (0.93 + 0.14 * blockTone * near + 0.16 * (nMid - 0.5) + 0.08 * (nLow - 0.5));
+    vec3 pavedCol = vec3(0.70, 0.635, 0.545) * (0.93 + 0.14 * blockTone * stoneDetail + 0.16 * (nMid - 0.5) + 0.08 * (nLow - 0.5));
     pavedCol *= 1.0 - joint * 0.2;
     col = mix(col, pavedCol, pavedAmt);
     rough = mix(rough, 0.9, pavedAmt);
@@ -68,7 +71,7 @@ const groundBit: ShaderBit = {
     float paint = smoothstep(0.42 - wB, 0.42 + wB, mk.b) * (0.72 + 0.28 * nHi);
     col = mix(col, vec3(0.88, 0.88, 0.84), paint * max(asphaltAmt, pavedAmt));
 
-    albedo = decodeColor(clamp(col, 0.0, 1.0));
+    albedo = decodeColor(clamp(col * mix(0.27, 1.0, ground.a), 0.0, 1.0));
     roughness = rough;
     metallic = 0.0;
     fresnelF0 = vec3(0.04);
@@ -95,6 +98,7 @@ export function buildTerrain(data: CampusData, hf: Heightfield, maskSize: number
   const macroTexture = new Texture({
     source: new CanvasSource({
       resource: paint.macro,
+      alphaMode: 'no-premultiply-alpha',
       autoGenerateMipmaps: true,
       scaleMode: 'linear',
       mipmapFilter: 'linear',

@@ -1,3 +1,4 @@
+import { entranceHedge, okabeHedge } from './gateApproach';
 import type { AreaData, CampusJson, RoadData } from './types';
 
 export interface PaintRect {
@@ -50,7 +51,7 @@ function tracePolyline(ctx: CanvasRenderingContext2D, p: number[]): void {
   for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
 }
 
-function traceArea(ctx: CanvasRenderingContext2D, a: AreaData): void {
+function traceArea(ctx: CanvasRenderingContext2D, a: Pick<AreaData, 'r' | 'h'>): void {
   ctx.beginPath();
   for (const ring of [a.r, ...(a.h ?? [])]) {
     ctx.moveTo(ring[0], ring[1]);
@@ -226,6 +227,35 @@ export function paintGround(json: CampusJson, rect: PaintRect, maskSize: number)
   ctx.drawImage(layer, 0, 0);
   ctx.filter = 'none';
 
+  // RGB は地表色、未使用だったアルファに庇下と植え込みの接地陰を焼く。
+  // 動く日影とは別に、広場の敷石やアスファルトにも同じ柔らかい暗がりが続く。
+  lctx.save();
+  lctx.resetTransform();
+  lctx.clearRect(0, 0, MACRO, MACRO);
+  world(lctx);
+  lctx.lineJoin = 'round';
+  lctx.lineCap = 'round';
+  for (const b of json.buildings) {
+    if (!b.c) continue;
+    traceArea(lctx, b);
+    lctx.fillStyle = b.u === 'roof' || (b.n === 'H2棟' && b.lv === 2) ? 'rgba(0,0,0,.39)' : 'rgba(0,0,0,.21)';
+    lctx.fill('evenodd');
+    lctx.lineWidth = 1.6;
+    lctx.strokeStyle = 'rgba(0,0,0,.12)';
+    lctx.stroke();
+  }
+  lctx.strokeStyle = 'rgba(0,0,0,.35)';
+  lctx.lineWidth = 2.3;
+  for (const hedge of [entranceHedge, okabeHedge]) {
+    tracePolyline(lctx, hedge.flat());
+    lctx.stroke();
+  }
+  lctx.restore();
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.filter = 'blur(1px)';
+  ctx.drawImage(layer, 0, 0);
+  ctx.restore();
   return { macro, mask, maskSize };
 }
 

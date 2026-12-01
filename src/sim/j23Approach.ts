@@ -70,10 +70,10 @@ export function addJ23Approach(json: CampusJson, hf: Heightfield, portal: { x: n
     clearings.push({ p, radius: width / 2 + 1.6 });
   };
   const floor = tower.b + 5.2;
-  const forkY = floor - 1.15;
+  const forkY = floor - 1.34;
   path(approach, 3.5, hf.heightAt(...approach[0]), forkY, 'J2・J3棟への坂');
   path([fork, rampPoint(3), threshold], 3.5, forkY, floor, 'J2・J3棟 2階玄関1');
-  path([...woodlandPath, [portal.x, portal.z]], 2.15, forkY, portal.y, 'G地区への小径');
+  path([...woodlandPath, [portal.x, portal.z]], 2.3, forkY, portal.y, 'G地区への小径');
 
   const apron = [
     entrancePoint(-2.5, -4.8),
@@ -91,7 +91,11 @@ export function addJ23Approach(json: CampusJson, hf: Heightfield, portal: { x: n
   const trees = [
     [18, 141, 6.5, 0],
     [15, 150.3, 2.3, 2],
-    [21, 151, 7, 0],
+    [21, 151, 8.7, 0],
+    [16.6, 142.3, 7.8, 0],
+    [24.5, 140.1, 7.3, 0],
+    [30.4, 144.8, 8.1, 0],
+    [42.1, 135, 7.4, 0],
     [22, 142.4, 2.6, 2],
     [26, 148.6, 4.3, 2],
     [30, 135, 7.6, 0],
