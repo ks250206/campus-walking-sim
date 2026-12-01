@@ -1,3 +1,4 @@
+import { addGatePaths, campusGates, type CampusGate } from './campusGates';
 import { okabeHedge } from './gateApproach';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon } from './heightfield';
@@ -52,7 +53,8 @@ export interface StairSpec {
   steps: number;
   /** 上下の踊り場 (コンクリートの床) の長さ */
   landing: number;
-  handrails?: boolean;
+  handrails?: boolean | 'sides';
+  treadColor?: number;
 }
 
 /** 地形とは別に歩ける面 (トンネルの床、階段の斜面) */
@@ -89,6 +91,7 @@ export interface WoodDeckSpec {
 }
 
 export interface CampusExtras {
+  gates: CampusGate[];
   woodDecks: WoodDeckSpec[];
   passages: PassageSpec[];
   tunnels: TunnelSpec[];
@@ -212,7 +215,7 @@ function buildWoodDeck(json: CampusJson, hf: Heightfield): WoodDeckSpec {
 }
 
 /** 岡部野営場脇。広場の輪郭は航空写真、階段の中心線はOSMの steps に合わせる。 */
-function addOkabePlaza(json: CampusJson, hf: Heightfield, strips: WalkStrip[]): StairSpec {
+function addOkabePlaza(json: CampusJson, hf: Heightfield): StairSpec {
   const [ax, az] = [-77.05, -68.62];
   const [bx, bz] = [-73.34, -64.58];
   const width = 15;
@@ -263,21 +266,81 @@ function addOkabePlaza(json: CampusJson, hf: Heightfield, strips: WalkStrip[]): 
   const road = json.roads.find((r) => r.k === 'steps' && near(r.p[0], ax) && near(r.p[1], az));
   if (road) road.w = width;
 
-  // 踏面の下だけ地形を下げ、歩行面も描画する各段と同じ高さにする。
-  const cut = 0.3;
-  const strip = (from: number, to: number, y: number): void => {
-    const [x0, z0] = point(from, 0);
-    const [x1, z1] = point(to, 0);
-    strips.push({ ax: x0, az: z0, bx: x1, bz: z1, ay: y, by: y, halfWidth: half });
-  };
-  // 踊り場の前後は、左右の端も含めて元の地面へなじませる。
-  hf.flatten(rectAround(...point(-landing - 1, 0), ax, az, width + 1), ay - 0.035, 2);
-  hf.flatten(rectAround(bx, bz, ...point(len + landing + 1, 0), width + 1), by - 0.035, 2);
-  hf.shapeCorridor({ ax, az, bx, bz, ay: ay - cut, by: by - cut, halfWidth: half + 0.8, feather: 1.6, flatEnds: true, mode: 'set' });
-  strip(-landing, 0, ay);
-  for (let i = 0; i < steps; i++) strip((len * i) / steps, (len * (i + 1)) / steps, ay + ((by - ay) * (i + 1)) / steps);
-  strip(len, len + landing, by);
   return { ax, az, bx, bz, ay, by, width, steps, landing, handrails: false };
+}
+
+/** すずかけ門の経路写真3。駅前広場に接するOSMの2本のstepsのうち、広場側の直線区間。 */
+function stationFlights(json: CampusJson, hf: Heightfield): StairSpec[] {
+  const stairs: StairSpec[] = [];
+  for (const [x, z, width, color] of [
+    [-206.55, -254.43, 2.55, 0x64625e],
+    [-209.94, -251.29, 2, 0x938a79],
+  ]) {
+    const road = json.roads.find((r) => r.k === 'steps' && near(r.p[r.p.length - 2], x) && near(r.p[r.p.length - 1], z));
+    if (!road) continue;
+    const [ax, az, bx, bz] = road.p.slice(-4);
+    const len = Math.hypot(bx - ax, bz - az);
+    const dx = (bx - ax) / len;
+    const dz = (bz - az) / len;
+    // 平滑化されたDEMの段差の両側、上の歩道と駅前広場から標高を拾う。
+    const ay = hf.heightAt(ax - 1.2 * dx, az - 1.2 * dz);
+    const by = hf.heightAt(bx + 1.4 * dx, bz + 1.4 * dz);
+    stairs.push({
+      ax,
+      az,
+      ay,
+      bx,
+      bz,
+      by,
+      width,
+      steps: Math.max(1, Math.round((ay - by) / 0.145)),
+      landing: 1.6,
+      handrails: 'sides',
+      treadColor: color,
+    });
+  }
+  return stairs;
+}
+
+function shapeStairFlights(stairs: StairSpec[], hf: Heightfield, strips: WalkStrip[]): void {
+  for (const st of stairs) {
+    const { ax, az, ay, bx, bz, by, width, steps, landing } = st;
+    const len = Math.hypot(bx - ax, bz - az);
+    const half = width / 2;
+    const point = (d: number): [number, number] => [ax + ((bx - ax) * d) / len, az + ((bz - az) * d) / len];
+    // 踏面の下だけ地形を下げ、歩行面も描画する各段と同じ高さにする。
+    const strip = (from: number, to: number, y: number): void => {
+      const [x0, z0] = point(from);
+      const [x1, z1] = point(to);
+      strips.push({ ax: x0, az: z0, bx: x1, bz: z1, ay: y, by: y, halfWidth: half });
+    };
+    // 踊り場の前後は、左右の端も含めて元の地面へなじませる。
+    hf.flatten(rectAround(...point(-landing - 1), ax, az, width + 1), ay - 0.035, 2);
+    hf.flatten(rectAround(bx, bz, ...point(len + landing + 1), width + 1), by - 0.035, 2);
+    strip(-landing, 0, ay);
+    for (let i = 0; i < steps; i++) strip((len * i) / steps, (len * (i + 1)) / steps, ay + ((by - ay) * (i + 1)) / steps);
+    strip(len, len + landing, by);
+  }
+  // 隣の踊り場を均したときに踏面が埋まらないよう、すべての踊り場を作ってから掘り込む。
+  for (const st of stairs) {
+    const len = Math.hypot(st.bx - st.ax, st.bz - st.az);
+    const overhang = 0.6 / len;
+    const dx = (st.bx - st.ax) * overhang;
+    const dz = (st.bz - st.az) * overhang;
+    const dy = (st.ay - st.by) * overhang;
+    hf.shapeCorridor({
+      ax: st.ax - dx,
+      az: st.az - dz,
+      bx: st.bx + dx,
+      bz: st.bz + dz,
+      ay: st.ay + dy - 0.43,
+      by: st.by - dy - 0.43,
+      halfWidth: st.width / 2 + 0.9,
+      feather: 1.3,
+      flatEnds: true,
+      mode: 'lower',
+    });
+  }
 }
 
 export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtras {
@@ -304,6 +367,8 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
   const outZ = G2_IN.z + G2_AXIS.z * G2_DEPTH;
   const stairTopY = 20.2;
 
+  const gates = campusGates(json);
+  const gateClearings = addGatePaths(json, gates);
   const j23Clearings = addJ23Approach(json, hf, TUNNEL_W);
 
   // ---- 道路データに通路を足す (地面の舗装・地図・街灯に反映される)
@@ -377,7 +442,9 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
   json.areas.push({ k: 'plaza', r: g2Zone }, { k: 'plaza', r: g4Zone });
 
   const strips: WalkStrip[] = [];
-  const okabeStairs = addOkabePlaza(json, hf, strips);
+  const stationStairs = stationFlights(json, hf);
+  const terrainStairs = [addOkabePlaza(json, hf), ...stationStairs];
+  shapeStairFlights(terrainStairs, hf, strips);
   const woodDeck = buildWoodDeck(json, hf);
 
   const ceilingTop = Math.max(TUNNEL_W.y, TUNNEL_E.y) + TUNNEL_HEIGHT + 0.35;
@@ -421,6 +488,7 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
   );
 
   return {
+    gates,
     woodDecks: [woodDeck],
     passages: [
       { building: /^H1/, zone: H1_BRIDGE, clear: 8.6 },
@@ -440,12 +508,14 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
       },
     ],
     stairs: [
-      okabeStairs,
+      ...terrainStairs,
       { ax: topX, az: topZ, ay: stairTopY, bx: bottomX, bz: bottomZ, by: G2_FLOOR, width: 3.6, steps: 36, landing: LANDING },
     ],
     strips,
     clearings: [
       ...j23Clearings,
+      ...gateClearings,
+      ...stationStairs.map((s) => ({ p: [s.ax, s.az, s.bx, s.bz], radius: s.width / 2 + 0.65 })),
       { p: [TUNNEL_W.x - tx * 6, TUNNEL_W.z - tz * 6, TUNNEL_W.x, TUNNEL_W.z], radius: 3.2 },
       { p: [TUNNEL_E.x, TUNNEL_E.z, JUNCTION.x, JUNCTION.z, bottomX, bottomZ, G2_IN.x, G2_IN.z], radius: 3.6 },
     ],

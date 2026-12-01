@@ -5,6 +5,7 @@ import type { CollisionWorld } from './collision';
 import type { Decks } from './decks';
 import type { CampusExtras, StairSpec, TunnelSpec, WoodDeckSpec } from './extras';
 import { approachLength, approachPoint, gateForward, gatePoint } from './gateApproach';
+import { addGateModels } from './gateModels';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon, signedDistanceToPolygon } from './heightfield';
 import { doorNormal, entrancePoint, forkDistance, rampOut, rampPoint } from './j23Approach';
@@ -90,6 +91,7 @@ export function buildProps(data: CampusData, hf: Heightfield, collision: Collisi
   addTennisCourts(mb, json, hf, collision);
   addGate(mb, signMesh, signs, hf, collision);
   addGateApproach(mb, hf, collision);
+  addGateModels(mb, extras.gates, hf, collision);
   addJ23Entrance(mb, signMesh, signs, hf, collision);
   addBuildingSigns(mb, signMesh, signs, json, hf, campusRoads, collision);
   const lampPositions = addLamps(mb, lamps, hf, campusRoads, lampBlocked, collision);
@@ -458,18 +460,18 @@ function addStairs(mb: MeshBuilder, st: StairSpec, collision: CollisionWorld): v
   for (let i = 0; i < st.steps; i++) {
     const d = (i + 0.5) * run;
     const top = st.ay - (i + 1) * rise;
-    setHex(mb, i % 2 ? 0xaeaba3 : 0xa6a39b);
+    setHex(mb, st.treadColor ?? (i % 2 ? 0xaeaba3 : 0xa6a39b));
     mb.box(st.ax + ux * d, top - 1.1, st.az + uz * d, run + 0.02, 1.1, st.width, rot);
   }
   // 上下の踊り場: 地面との継ぎ目を隠すコンクリートの床
-  setHex(mb, 0xa9a69e);
+  setHex(mb, st.treadColor ?? 0xa9a69e);
   mb.box(st.ax - (ux * st.landing) / 2, st.ay - 1.1, st.az - (uz * st.landing) / 2, st.landing, 1.1, st.width, rot);
   mb.box(st.bx + (ux * st.landing) / 2, st.by - 1.1, st.bz + (uz * st.landing) / 2, st.landing, 1.1, st.width, rot);
 
   if (st.handrails === false) return;
-  // 両側と中央の手すり
   const half = st.width / 2;
-  for (const side of [-half, 0, half]) {
+  const rails = st.handrails === 'sides' ? [-half, half] : [-half, 0, half];
+  for (const side of rails) {
     const a = [st.ax + nx * side, st.ay, st.az + nz * side];
     const b = [st.bx + nx * side, st.by, st.bz + nz * side];
     addRail(mb, a, b, 0.95, 0xcfd3d6);

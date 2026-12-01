@@ -1,3 +1,4 @@
+import { gateOffset, type CampusGate } from './campusGates';
 import { pointInPolygon, signedDistanceToPolygon } from './heightfield';
 import type { Player } from './player';
 import type { CampusJson, Landmark } from './types';
@@ -14,7 +15,7 @@ const ARRIVAL_DISTANCE = 8;
 const MAX_DISTANCE = 60;
 
 /** 棟のそばにある、屋外の歩道・構内道路を到着地点にする。 */
-export function findTravelDestinations(json: CampusJson, landmarks: Landmark[], player: Player): TravelDestination[] {
+export function findTravelDestinations(json: CampusJson, landmarks: Landmark[], gates: CampusGate[], player: Player): TravelDestination[] {
   const sites: { x: number; z: number }[] = [];
   for (const road of json.roads) {
     if (road.br || road.tn || road.pv || !WALKABLE_ROADS.has(road.k)) continue;
@@ -46,6 +47,13 @@ export function findTravelDestinations(json: CampusJson, landmarks: Landmark[], 
       const yaw = (Math.atan2(x - landmark.x, z - landmark.z) * 180) / Math.PI;
       destinations.set(landmark.name, { name: landmark.name, x, z, yaw });
       break;
+    }
+  }
+  for (const gate of gates) {
+    const [x, z] = gateOffset(gate, ...gate.arrival);
+    if (player.canStandAt(x, z)) {
+      const yaw = (Math.atan2(x - gate.x, z - gate.z) * 180) / Math.PI;
+      destinations.set(gate.name, { name: gate.name, x, z, yaw });
     }
   }
   return [...destinations.values()].sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true }));

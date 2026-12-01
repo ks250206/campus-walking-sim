@@ -1,6 +1,7 @@
 import { Container3D, Material3D, Mesh3D } from '@pixi/3d';
 import type { ShaderBit } from '@pixi/3d';
 import { CanvasSource, Rectangle, Texture } from 'pixi.js';
+import { gateOffset } from './campusGates';
 import type { CollisionWorld } from './collision';
 import type { CampusExtras } from './extras';
 import { approachPoint, gatePoint, okabeHedge } from './gateApproach';
@@ -303,6 +304,33 @@ export function buildVegetation(data: CampusData, hf: Heightfield, collision: Co
   }
   for (const distance of [6, 7.4, 8, 9.1, 21, 22, 22.9, 24, 25.5, 26.3, 29, 30.2]) {
     undergrowth(...rampPoint(distance, -3.5 - woodlandRand()));
+  }
+  // 駅前広場から見て左右の階段を分ける、低い植え込み。
+  for (const [x, z] of [
+    [-208.6, -251.6],
+    [-207.8, -250],
+    [-207.3, -248.4],
+    [-207.3, -246.8],
+  ]) {
+    undergrowth(x, z);
+  }
+  // 岡部門の格子に接する刈り込み。歩行口の前後には植えない。
+  const okabe = extras.gates.find((gate) => gate.name === '岡部門');
+  if (okabe) {
+    const rand = mulberry32(1201);
+    for (const [along, right] of [
+      [0, -7.2],
+      [0.5, -8],
+      [1.3, -7.5],
+      [0, 4.5],
+      [0.1, 5.3],
+      [0.6, 6.1],
+      [1.4, 5.3],
+      [2.2, 5.5],
+    ]) {
+      const [x, z] = gateOffset(okabe, along, right);
+      hedgeClump(x, hf.surfaceAt(x, z), z, 1.85 + rand() * 0.38, rand);
+    }
   }
   const gateRand = mulberry32(612);
   const entranceHedge = (along: number, right: number): void => {

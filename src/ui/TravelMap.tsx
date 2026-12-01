@@ -38,7 +38,7 @@ export function TravelMap({
           </button>
         </header>
         <div className="flex min-h-0 min-w-0 items-center justify-center">
-          <FullMap map={sim.map} hud={hud} landmarks={sim.landmarks} destination={destination} />
+          <FullMap map={sim.map} hud={hud} landmarks={sim.landmarks} gates={sim.gates} destination={destination} />
         </div>
         <form
           className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 rounded-xl border border-white/15 bg-slate-950/95 p-2.5 sm:mx-auto sm:w-full sm:max-w-md"
@@ -48,14 +48,14 @@ export function TravelMap({
           }}
         >
           <label className="grid gap-1 text-xs text-white/80">
-            行き先の建物
+            行き先
             <select
               className="min-h-11 w-full min-w-0 rounded-lg border border-white/25 bg-slate-800 px-2 text-base text-white"
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={sim.travelDestinations.length === 0}
             >
-              <option value="">{sim.travelDestinations.length ? '建物を選択' : '移動できる建物がありません'}</option>
+              <option value="">{sim.travelDestinations.length ? '建物・門を選択' : '移動できる場所がありません'}</option>
               {sim.travelDestinations.map((entry) => (
                 <option key={entry.name} value={entry.name}>
                   {entry.name}
