@@ -126,6 +126,25 @@ const slab: FacadeStyle = {
   roof: 0x9a9c99,
 };
 
+// 中低層の付属棟。階数・棟高で伸縮する開口の割付を、大学の各棟の外観写真に合わせる。
+const serviceWing: FacadeStyle = {
+  ...base,
+  walls: [0xcacbc5],
+  accent: 0xbac0bd,
+  frame: 0x797f7c,
+  glass: 0x94a8a5,
+  skyTint: 0.18,
+  floorH: 3.8,
+  groundH: 0,
+  bayW: 4.1,
+  tile: [1.8, 1.0],
+  tileBond: false,
+  tileStrength: 0.22,
+  reflect: 0.35,
+  parapet: 0.38,
+  ends: 'blank',
+};
+
 export const FACADE_STYLES = {
   /** 研究棟 (低〜中層): 連窓とスパンドレルの帯 */
   lab: {
@@ -141,6 +160,21 @@ export const FACADE_STYLES = {
     tileStrength: 0.35,
     tileBond: false,
   },
+  r1Annex: { ...serviceWing, walls: [0xb6bab6], winW: 0.87, winH: 0.44, band: 0.075, mullions: 4 },
+  r1Store: { ...serviceWing, walls: [0xd8d8d0], winW: 0.24, winH: 0.18, sill: 0.59, bayW: 5.5, mullions: 1 },
+  r2Annex: { ...serviceWing, winW: 0.95, winH: 0.42, sill: 0.35, band: 0.1, mullions: 4 },
+  r2D: { ...serviceWing, walls: [0xc2c5c2], winW: 0.2, winH: 0.22, sill: 0.54, bayW: 6.0, mullions: 1 },
+  r3Hall: { ...serviceWing, walls: [0xd4d4cd], winW: 0.55, winH: 0.25, sill: 0.13, bayW: 6.0, mullions: 2 },
+  r3C: { ...serviceWing, walls: [0xbcbdb3], winW: 0.86, winH: 0.35, sill: 0.35, exposedConcrete: true },
+  r3D: { ...serviceWing, walls: [0xb8b3a7], winW: 0.84, winH: 0.43, band: 0.08, mullions: 3, ends: 'same' },
+  s4Panel: { ...serviceWing, walls: [0xcbcfcc], winW: 0.29, winH: 0.22, sill: 0.45, tile: [2.2, 3.6], tileStrength: 0.47 },
+  s5Lab: { ...serviceWing, walls: [0xdbd9cf], winW: 0.39, winH: 0.45, sill: 0.28, mullions: 2 },
+  s6Lab: { ...serviceWing, walls: [0xb9b9b2], winW: 0.56, winH: 0.32, sill: 0.44, exposedConcrete: true },
+  s7Lab: { ...serviceWing, walls: [0xcbd0ce], winW: 0.91, winH: 0.48, sill: 0.3, pilaster: 0.09, mullions: 4 },
+  g4Hall: { ...serviceWing, walls: [0xd5d4cf], winW: 0.92, winH: 0.46, sill: 0.3, mullions: 4 },
+  g4Store: { ...serviceWing, walls: [0xdadbce], winW: 0.32, winH: 0.24, sill: 0.43, mullions: 1 },
+  bAnnexA: { ...serviceWing, walls: [0xcacac6], winW: 0.89, winH: 0.45, sill: 0.31, mullions: 4, band: 0.09 },
+  bAnnexC: { ...serviceWing, walls: [0xc9c6c2], tile: [0.11, 0.055], tileStrength: 0.55, winW: 0.43, winH: 0.51, ends: 'same' },
   /** R1・R2 棟 */
   slabR: { ...slab },
   /** R3低層棟。天井の高い平屋で、窓は壁の下方に1列。妻面は搬入口。 */
@@ -188,11 +222,25 @@ export const FACADE_STYLES = {
   /** G2 棟: コンクリート打放し */
   slabG2: { ...slab, walls: [0xa0a3a6], accent: 0x83878b },
   /** J1 棟 */
-  slabJ1: { ...slab, walls: [0xbfbdb8], accent: 0x9d9c98, louver: 0.5 },
+  slabJ1: { ...slab, walls: [0xccc9c3], accent: 0xb8b7b1, louver: 0.45, skyTint: 0.18 },
   /** B1・B2 棟: グレージュのコンクリートに張り出したバルコニー */
-  slabB: { ...slab, walls: [0xa8a29a], accent: 0x8f8a83, floorH: 3.85 },
+  slabB: { ...slab, walls: [0xc7c4be], accent: 0xb8b5ae, floorH: 3.85, winW: 0.84, recess: 0.28, louver: 0.4, skyTint: 0.2 },
   /** G3 棟: 淡いスパンドレルの連窓と、全高にわたるロッキング壁 */
-  g3: { ...slab, walls: [0xcfd2d6], accent: 0xa9a39c, louver: 0, recess: 0.15, pilaster: 0.2, band: 0.2, sill: 0.34, ends: 'same' },
+  g3: {
+    ...slab,
+    walls: [0xd9dad7],
+    accent: 0xcbccc7,
+    louver: 0,
+    recess: 0.15,
+    bayW: 7.8,
+    winW: 0.88,
+    winH: 0.44,
+    pilaster: 0.13,
+    band: 0.24,
+    sill: 0.37,
+    skyTint: 0.19,
+    ends: 'same',
+  },
   /** G5 棟: 小さな四角い窓が規則正しく並ぶ */
   g5: {
     ...base,
@@ -303,8 +351,8 @@ export const FACADE_STYLES = {
     accent: 0xb1b6b9,
     frame: 0x6d7275,
     round: true,
-    winW: 0.32,
-    winH: 0.3,
+    winW: 0.19,
+    winH: 0.18,
     sill: 0.42,
     mullions: 1,
     frameT: 0.07,
@@ -353,23 +401,6 @@ export const FACADE_STYLES = {
     parapet: 0.5,
     roughness: 0.9,
   },
-  /** 白い箱型の小さな棟 (S4・S5・S7・G4-A など) */
-  whiteBox: {
-    ...base,
-    walls: [0xdad9d4, 0xd2d3d1],
-    accent: 0xc2c2be,
-    floorH: 3.6,
-    groundH: 0,
-    bayW: 3.4,
-    winW: 0.5,
-    winH: 0.36,
-    sill: 0.36,
-    mullions: 2,
-    tile: [0.6, 3.6],
-    tileStrength: 0.3,
-    tileBond: false,
-    parapet: 0.4,
-  },
   /** グレーの小口タイルにポツ窓 (B1・B2-B / C 棟など) */
   greyTile: {
     ...base,
@@ -388,7 +419,8 @@ export const FACADE_STYLES = {
     walls: [0xe6e7ec],
     accent: 0xe6e7ec,
     frame: 0xeef0f2,
-    glass: 0x3186ab,
+    glass: 0x548ca0,
+    skyTint: 0.41,
     reflect: 0.7,
     floorH: 4.3,
     groundH: 4.5,
@@ -411,6 +443,7 @@ export const FACADE_STYLES = {
   h2: {
     ...base,
     walls: [0xe2e3e2],
+    skyTint: 0.24,
     accent: 0xb9bdc0,
     frame: 0x70757a,
     floorH: 4.2,
@@ -591,6 +624,13 @@ const facadeBit: ShaderBit = {
     float rWin = min(wr.x * bayW, wr.y * fH) * 0.5;
     float dRound = rWin - length(vec2((bx - 0.5) * bayW, (fy - (wr.z + wr.y * 0.5)) * fH));
     dWin = mix(dWin, dRound, material.fExtra.z);
+    // 図書館の1階は大きな横長の開口。上階の小さな丸窓の列には横長窓がところどころ入る。
+    if (material.fExtra.z > 0.5 && (isGround > 0.5 || mod(bIdx, 8.0) == 5.0)) {
+      wr = isGround > 0.5 ? vec4(0.94, 0.61, 0.19, 0.09) : vec4(0.95, 0.35, 0.33, 0.08);
+      dxm = (wr.x * 0.5 - abs(bx - 0.5)) * bayW;
+      dym = (wr.y * 0.5 - abs(fy - wr.z - wr.y * 0.5)) * fH;
+      dWin = min(dxm, dym);
+    }
     float win = smoothstep(-aa, aa, dWin) * fits * (1.0 - plain);
 
     // サッシ: 外枠・方立・無目
@@ -662,6 +702,13 @@ const facadeBit: ShaderBit = {
     // 笠木
     float coping = smoothstep(wallH - 0.2, wallH - 0.17, uv.y) * step(0.3, material.fDims.w);
     col = mix(col, col * 0.5 + 0.02, coping);
+
+    // 窓台の上面と、サッシが奥に入る上端。遠くでは線幅を画素幅になじませる。
+    float sillEdge = (1.0 - smoothstep(0.035, 0.095 + aa, abs((fy - wr.z) * fH + 0.055)));
+    float headEdge = (1.0 - smoothstep(0.04, 0.15 + aa, abs((fy - wr.z - wr.y) * fH - 0.06)));
+    float trim = fits * (1.0 - plain) * (1.0 - material.fExtra.z) * smoothstep(-0.1 - aa, aa, dxm) * (1.0 - smoothstep(0.10, 0.32, aa));
+    col = mix(col, col * 0.72, headEdge * trim);
+    col = mix(col, col * 1.12 + 0.018, sillEdge * trim);
 
     // 室内: 壁面を入口にした箱にレイを飛ばす
     vec3 nrm = normalize(vNormal);

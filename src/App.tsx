@@ -312,10 +312,10 @@ export default function App() {
                     </button>
                   )}
                   <ul className="grid grid-cols-2 gap-2 pt-1 text-xs text-white/70">
-                    <li className="rounded-md bg-white/5 px-3 py-2">建物の形と高さ: 国土交通省 PLATEAU の実測値</li>
+                    <li className="rounded-md bg-white/5 px-3 py-2">建物の形と高さは主に国土交通省 PLATEAU に基づく</li>
                     <li className="rounded-md bg-white/5 px-3 py-2">道・池・門・棟名: OpenStreetMap</li>
                     <li className="rounded-md bg-white/5 px-3 py-2">丘陵の起伏: 国土地理院 5 m 標高</li>
-                    <li className="rounded-md bg-white/5 px-3 py-2">樹木の位置: 空中写真から推定</li>
+                    <li className="rounded-md bg-white/5 px-3 py-2">樹木の位置と屋根の色は空中写真から推定</li>
                   </ul>
                 </div>
               )}

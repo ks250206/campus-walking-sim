@@ -3,6 +3,7 @@ import earcut from 'earcut';
 import polygonClipping from 'polygon-clipping';
 import type { Pair, Polygon } from 'polygon-clipping';
 import { MINT_ROOF_COLOR, buildingStyleFor, hasMintRoof, officialFloors } from './buildingStyles';
+import { addCampusElevation } from './campusElevations';
 import type { CollisionWorld } from './collision';
 import type { PassageSpec } from './extras';
 import { FACADE_STYLES, createFacadeMaterial } from './facade';
@@ -128,9 +129,48 @@ export function buildBuildings(
 
     // 屋根の形: 小さな住宅は勾配屋根、それ以外は陸屋根
     const obb = orientedBox(ring, area);
+    if (b.u === 'roof') {
+      // OSMの上屋。壁の衝突は置かず、屋根を支える柱の間を歩けるようにする。
+      const pergola = b.n === '藤棚';
+      const frame = pergola ? 0x706d58 : 0x969d9b;
+      if (!pergola) {
+        addFlatRoof(roofs, ring, holes, b, { ...style, parapet: 0 }, 0, height, obb, rand, linearRgb(frame), () => false);
+        addSoffit(roofs, { ring, holes }, b.t - 0.15, linearRgb(frame));
+      }
+      const n = ring.length / 2;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const x = ring[i * 2],
+          z = ring[i * 2 + 1],
+          ex = ring[j * 2],
+          ez = ring[j * 2 + 1];
+        const length = Math.hypot(ex - x, ez - z);
+        const ground = hf.heightAt(x, z);
+        roofs.color(...linearRgb(frame));
+        roofs.box(x, ground - 0.12, z, 0.13, b.t - ground + 0.02, 0.13);
+        collision.addCircle(x, z, 0.09, b.t);
+        roofs.box((x + ex) / 2, b.t - 0.16, (z + ez) / 2, length, 0.16, 0.11, Math.atan2(z - ez, ex - x));
+      }
+      if (pergola) {
+        // 棚の幅は奥で変わるので、各桟の両端を藤棚の外形で切る。
+        const zs = ring.filter((_, i) => i % 2 === 1);
+        for (let z = Math.min(...zs) + 0.3; z < Math.max(...zs); z += 0.48) {
+          const ends: number[] = [];
+          for (let i = 0; i < n; i++) {
+            const j = (i + 1) % n;
+            const az = ring[2 * i + 1],
+              bz = ring[2 * j + 1];
+            if (az > z !== bz > z) ends.push(ring[2 * i] + ((ring[2 * j] - ring[2 * i]) * (z - az)) / (bz - az));
+          }
+          ends.sort((a, b) => a - b);
+          for (let i = 0; i + 1 < ends.length; i += 2) roofs.box((ends[i] + ends[i + 1]) / 2, b.t, z, ends[i + 1] - ends[i], 0.08, 0.09);
+        }
+      }
+      continue;
+    }
     const pitched = styleId === 'house' && ring.length / 2 <= 8 && obb.coverage > 0.8 && area > 28 && area < 260 && holes.length === 0;
-    const rise = pitched ? Math.min(2.4, obb.halfWid * 0.5) : 0;
-    const wallTop = pitched ? b.t - rise * 0.5 : b.t;
+    const rise = pitched ? Math.min(2.4, obb.halfWid * 0.5, height * 0.3) : 0;
+    const wallTop = b.t - rise;
     const bottom = Math.min(b.b, b.g[0]) - 1.2;
 
     // 階数が分かっている棟は、その階数がちょうど収まるように外壁の縦の目盛りを伸縮する
@@ -214,6 +254,8 @@ export function buildBuildings(
           const v1 = (wallTop - baseY) * scale;
           face.setData(len / bays, seed, v1, flag);
           edge.panel(face, 0, len, 0, from, wallTop, bays, v0, v1);
+          if (b.c && !plain && !cut && r === part.ring)
+            addCampusElevation(roofs, edge, styleId, style, b.b, wallTop, from, vScale, bays, across);
           if (flag === 2) {
             const front = nx * doorNormal[0] + nz * doorNormal[1] > 0;
             const side = (midX - glassMidpoint[0]) * doorNormal[1] - (midZ - glassMidpoint[1]) * doorNormal[0];
@@ -238,6 +280,11 @@ export function buildBuildings(
             const columns = Math.round(len / 4.1);
             for (let i = 0; i < columns; i++)
               edge.box(roofs, ((i + 0.5) * len) / columns, 0.23, b.b + 0.4, 0.38, height - 0.4, 0.55, 0x9da4a6);
+          } else if (styleId === 'r2D' && len > 12 && nx > 0.5 && nz > 0.5) {
+            const floor = b.b + height / 2;
+            edge.box(roofs, 12.4, 0.08, floor, 1.22, 2.17, 0.15, 0x888d88);
+            edge.box(roofs, 12.4, 0.17, floor + 0.035, 1.07, 2.04, 0.07, 0xbec0b8);
+            edge.box(roofs, 12.03, 0.23, floor + 0.89, 0.16, 0.045, 0.08, 0x696e6d);
           } else if (styleId === 'r3Low' && !across && len > 50) {
             addWorkshopFront(roofs, edge, b.b, wallTop, bays, hf, collision);
           } else if (courtyard) {
@@ -252,7 +299,7 @@ export function buildBuildings(
       for (const h of part.holes) collision.addRing(h);
       addWalls(part, bottom, false);
       if (pitched) {
-        addPitchedRoof(roofs, mb, obb, wallTop, rise, rand, seed, b.b);
+        addPitchedRoof(roofs, mb, obb, wallTop, rise, rand, seed, b.b, b.roofColor);
       } else {
         addFlatRoof(roofs, part.ring, part.holes, b, style, Math.abs(shoelace(part.ring)), height, obb, rand, wallColor, isCut);
       }
@@ -380,8 +427,8 @@ function addFlatRoof(
 ): void {
   const parapet = area > 40 || area === 0 ? style.parapet : 0;
   const roofY = b.t - parapet;
-  const [rr, rg, rb] = linearRgb(hasMintRoof(b) ? MINT_ROOF_COLOR : style.roof);
-  const tone = 0.88 + rand() * 0.2;
+  const [rr, rg, rb] = linearRgb(b.roofColor ?? (hasMintRoof(b) ? MINT_ROOF_COLOR : style.roof));
+  const tone = b.roofColor !== undefined ? 1 : 0.88 + rand() * 0.2;
   roofs.color(rr * tone, rg * tone, rb * tone, 1);
 
   // 屋上の床
@@ -415,6 +462,15 @@ function addFlatRoof(
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
         if (isCut((r[i * 2] + r[j * 2]) / 2, (r[i * 2 + 1] + r[j * 2 + 1]) / 2)) continue;
+        const x = r[i * 2];
+        const z = r[i * 2 + 1];
+        const ex = r[j * 2];
+        const ez = r[j * 2 + 1];
+        const len = Math.hypot(ex - x, ez - z);
+        if (len < 0.05) continue;
+        const dx = ((ez - z) * 0.15) / len;
+        const dz = (-(ex - x) * 0.15) / len;
+        roofs.quadPoints([x, b.t, z], [ex, b.t, ez], [ex + dx, b.t, ez + dz], [x + dx, b.t, z + dz]);
         roofs.quadPoints(
           [r[j * 2], roofY, r[j * 2 + 1]],
           [r[i * 2], roofY, r[i * 2 + 1]],
@@ -477,6 +533,7 @@ function addPitchedRoof(
   rand: () => number,
   seed: number,
   baseY: number,
+  roofColor?: number,
 ): void {
   const over = 0.38;
   const hip = rand() < 0.45 ? Math.min(obb.halfWid, obb.halfLen * 0.8) : 0;
@@ -485,14 +542,23 @@ function addPitchedRoof(
   const ridgeY = eaveY + rise;
   const eave = eaveY - (over / (obb.halfWid || 1)) * rise;
   const pt = (a: number, w: number, y: number): number[] => [obb.cx + a * obb.ax - w * obb.az, y, obb.cz + a * obb.az + w * obb.ax];
-  const [r, g, b] = linearRgb(PITCHED_ROOF_COLORS[Math.floor(rand() * PITCHED_ROOF_COLORS.length)]);
-  const tone = 0.85 + rand() * 0.25;
+  const [r, g, b] = linearRgb(roofColor ?? PITCHED_ROOF_COLORS[Math.floor(rand() * PITCHED_ROOF_COLORS.length)]);
+  const tone = roofColor !== undefined ? 1 : 0.85 + rand() * 0.25;
   roofs.color(r * tone, g * tone, b * tone, 1);
   const ridgeHalf = Math.max(0, obb.halfLen - hip) + (hip > 0 ? 0 : over);
   const c1 = pt(-L, W, eave);
   const c2 = pt(L, W, eave);
   const c3 = pt(L, -W, eave);
   const c4 = pt(-L, -W, eave);
+  // 軒先の鼻隠しを薄く立ち下げ、歩道から見上げたときにも屋根の厚みを出す。
+  const eaves = [c1, c2, c3, c4];
+  roofs.color(r * 0.72, g * 0.74, b * 0.76);
+  for (let i = 0; i < 4; i++) {
+    const a = eaves[i];
+    const end = eaves[(i + 1) % 4];
+    roofs.quadPoints([a[0], eave - 0.13, a[2]], [end[0], eave - 0.13, end[2]], end, a);
+  }
+  roofs.color(r * tone, g * tone, b * tone, 1);
   const r1 = pt(-ridgeHalf, 0, ridgeY);
   const r2 = pt(ridgeHalf, 0, ridgeY);
   // 2 つの大きな屋根面

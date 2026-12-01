@@ -457,17 +457,31 @@ function addStairs(mb: MeshBuilder, st: StairSpec, collision: CollisionWorld): v
   const rot = Math.atan2(-uz, ux);
   const run = len / st.steps;
   const rise = (st.ay - st.by) / st.steps;
+  const thickness = st.elevated ? 0.14 : 1.1;
   for (let i = 0; i < st.steps; i++) {
     const d = (i + 0.5) * run;
     const top = st.ay - (i + 1) * rise;
     setHex(mb, st.treadColor ?? (i % 2 ? 0xaeaba3 : 0xa6a39b));
-    mb.box(st.ax + ux * d, top - 1.1, st.az + uz * d, run + 0.02, 1.1, st.width, rot);
+    mb.box(st.ax + ux * d, top - thickness, st.az + uz * d, run + 0.02, thickness, st.width, rot);
   }
   // 上下の踊り場: 地面との継ぎ目を隠すコンクリートの床
   setHex(mb, st.treadColor ?? 0xa9a69e);
-  mb.box(st.ax - (ux * st.landing) / 2, st.ay - 1.1, st.az - (uz * st.landing) / 2, st.landing, 1.1, st.width, rot);
-  mb.box(st.bx + (ux * st.landing) / 2, st.by - 1.1, st.bz + (uz * st.landing) / 2, st.landing, 1.1, st.width, rot);
+  mb.box(st.ax - (ux * st.landing) / 2, st.ay - thickness, st.az - (uz * st.landing) / 2, st.landing, thickness, st.width, rot);
+  mb.box(st.bx + (ux * st.landing) / 2, st.by - thickness, st.bz + (uz * st.landing) / 2, st.landing, thickness, st.width, rot);
 
+  if (st.elevated) {
+    const outerX = st.ax - ux * st.landing;
+    const outerZ = st.az - uz * st.landing;
+    const right = [outerX + (nx * st.width) / 2, st.ay, outerZ + (nz * st.width) / 2];
+    const left = [outerX - (nx * st.width) / 2, st.ay, outerZ - (nz * st.width) / 2];
+    addRail(mb, left, right, 1.0, 0x888f90);
+    collision.addSegment(left[0], left[2], right[0], right[2], st.ay + 1.0, st.ay - thickness);
+    // 壁側には玄関2の開口を残し、反対の縁から踏み外さないようにする。
+    const side = -st.width / 2;
+    const edge = [st.ax + nx * side, st.ay, st.az + nz * side];
+    addRail(mb, edge, left, 1.0, 0x888f90);
+    collision.addSegment(edge[0], edge[2], left[0], left[2], st.ay + 1.0, st.ay - thickness);
+  }
   if (st.handrails === false) return;
   const half = st.width / 2;
   const rails = st.handrails === 'sides' ? [-half, half] : [-half, 0, half];
