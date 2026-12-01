@@ -43,43 +43,57 @@ const CAMPUS_STYLES: [RegExp, FacadeStyleId][] = [
 
 /**
  * 大学のアクセシビリティマップ (各地区の「建物情報」) に載っている、地上の階数と主な施設。
- * 外壁の窓の段数と、現在地の表示に使う。先に書いたものが優先される。
+ * 外壁の窓の段数と、現在地の表示に使う。地図から同じ棟の公式案内を参照できる。
  */
-const CAMPUS_INFO: [RegExp, number, string?][] = [
-  [/^J2・J3/, 20],
-  [/^J1/, 9, '学生支援課 / 教務課'],
-  [/^H1/, 3, 'カフェテリア (生協食堂) / レストラン / 多目的ホール'],
-  [/^H2/, 3, '生協購買 / 学生相談室'],
-  [/^G1/, 10],
-  [/^G2/, 11],
-  [/^G3/, 11, '保健管理センター / トレーニングルーム'],
-  [/^G4-A/, 2],
-  [/^G4/, 2, '卓球室'],
-  [/^G5/, 9, '遺失物センター'],
-  [/^B1・B2-A/, 5],
-  [/^B1・B2-B/, 3],
-  [/^B1・B2-C/, 4],
-  [/^B1高層/, 9, 'ものつくりセンター'],
-  [/^B2高層/, 11, 'ものつくりセンター'],
-  [/^R1-A/, 3],
-  [/^R1-B/, 1],
-  [/^R1/, 9],
-  [/^R2-/, 2],
-  [/^R2/, 9],
-  [/^R3-[AB]/, 1],
-  [/^R3-C/, 2],
-  [/^R3-D/, 3],
-  [/^R3低層棟$/, 1],
-  [/^R3/, 6],
-  [/^S1/, 4],
-  [/^S2/, 7],
-  [/^S3/, 3, '図書館'],
-  [/^S[4567]/, 2],
-  [/^S8/, 5, 'レクチャーホール'],
-];
+interface CampusGuide {
+  floors: number;
+  page: string;
+  facilities?: string;
+  rooms?: string;
+}
 
-function campusInfo(name: string | undefined): [RegExp, number, string?] | undefined {
-  return name ? CAMPUS_INFO.find(([pattern]) => pattern.test(name)) : undefined;
+const CAMPUS_INFO: Record<string, CampusGuide> = {
+  G1高層棟: { floors: 10, page: 'g/g1bldg', rooms: 'G1-102・103・106・109・110' },
+  G2高層棟: { floors: 11, page: 'g/g2bldg', rooms: 'G2-201・202・209' },
+  G3高層棟: { floors: 11, page: 'g/g3bldg', facilities: '保健管理センター / トレーニングルーム', rooms: 'G3-117・201・202・207' },
+  G4棟: { floors: 2, page: 'g/g4bldg', facilities: '卓球室' },
+  'G4-A棟': { floors: 2, page: 'g/g4annex-a' },
+  G5高層棟: { floors: 9, page: 'g/g5bldg', facilities: '遺失物センター', rooms: 'G5-104・105' },
+  H1棟: { floors: 3, page: 'h/h1h2bldgs', facilities: '1階 生協食堂 / 2階 Kitchen MOTOTECH / 3階 多目的ホール・ラウンジ' },
+  H2棟: { floors: 3, page: 'h/h1h2bldgs', facilities: '1階 生協購買・学生相談室' },
+  J1高層棟: { floors: 9, page: 'j/j1bldg', facilities: '学生支援課 / 教務課 / 証明書自動発行機' },
+  'J2・J3高層棟': { floors: 20, page: 'j/j2-j3bldg', rooms: 'J2-203・302・303・304・305・1207' },
+  B1高層棟: { floors: 9, page: 'b/b1b2bldg', facilities: 'ものつくりセンター（B1・B2棟）' },
+  B2高層棟: { floors: 11, page: 'b/b1b2bldg', facilities: 'ものつくりセンター（B1・B2棟）', rooms: 'B2-222～227' },
+  'B1・B2-A棟': { floors: 5, page: 'b/b1b2annex-a' },
+  'B1・B2-B棟': { floors: 3, page: 'b/b1b2annex-b' },
+  'B1・B2-C棟': { floors: 4, page: 'b/b1b2annex-c' },
+  R1高層棟: { floors: 9, page: 'r/r1bldg' },
+  'R1-A棟': { floors: 3, page: 'r/r1annex-a' },
+  'R1-B棟': { floors: 1, page: 'r/r1annex-b' },
+  R2高層棟: { floors: 9, page: 'r/r2bldg' },
+  'R2-A棟': { floors: 2, page: 'r/r2annex-a' },
+  'R2-B棟': { floors: 2, page: 'r/r2annex-b' },
+  'R2-C棟': { floors: 2, page: 'r/r2annex-c' },
+  'R2-D棟': { floors: 2, page: 'r/r2annex-d' },
+  R3本棟: { floors: 6, page: 'r/r3bldg' },
+  R3低層棟: { floors: 1, page: 'r/r3bldg' },
+  'R3-A棟': { floors: 1, page: 'r/r3annex-a' },
+  'R3-B棟': { floors: 1, page: 'r/r3annex-b' },
+  'R3-C棟': { floors: 2, page: 'r/r3annex-c' },
+  'R3-D棟': { floors: 3, page: 'r/r3annex-d' },
+  S1棟: { floors: 4, page: 's/s1bldg' },
+  S2棟: { floors: 7, page: 's/s2bldg' },
+  S3棟: { floors: 3, page: 's/s3bldg', facilities: '図書館 / 学修コンシェルジュ / キャリア相談窓口 / 情報ネットワーク演習室' },
+  S4棟: { floors: 2, page: 's/s4bldg' },
+  S5棟: { floors: 2, page: 's/s5bldg' },
+  S6棟: { floors: 2, page: 's/s6bldg' },
+  S7棟: { floors: 2, page: 's/s7bldg' },
+  S8棟: { floors: 5, page: 's/s8bldg', facilities: 'レクチャーホール' },
+};
+
+export function campusInfo(name: string | undefined): CampusGuide | undefined {
+  return name ? CAMPUS_INFO[name] : undefined;
 }
 
 /** その棟 (の、高さ height の部分) の地上階数。資料に無ければ undefined */
@@ -92,14 +106,14 @@ export function officialFloors(b: BuildingData, height: number): number | undefi
     return undefined;
   }
   // 同じ棟名で登録されている低い付属部分は、棟全体の階数ではなく高さから決める
-  return height / info[1] < 2.9 ? Math.max(1, Math.round(height / 4)) : info[1];
+  return height / info.floors < 2.9 ? Math.max(1, Math.round(height / 4)) : info.floors;
 }
 
 /** 現在地の表示に添える説明 (階数と主な施設) */
 export function campusNote(name: string): string {
   const info = campusInfo(name);
   if (!info) return '';
-  return info[2] ? `地上 ${info[1]} 階 ・ ${info[2]}` : `地上 ${info[1]} 階`;
+  return `地上 ${info.floors} 階${info.facilities ? ' ・ ' + info.facilities : ''}`;
 }
 
 /** 屋上がミントグリーンの防水塗装になっている棟 (航空写真で確認できる) */

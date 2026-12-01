@@ -45,7 +45,7 @@ export function addCampusElevation(
     for (let i = 1; i < bays; i++) box((i * len) / bays, blade / 2, y, width, top - y, blade, style.accent);
   }
 
-  const balcony = ['slabB', 'slabG1', 'slabG2', 'slabJ1', 'slabR'].includes(id);
+  const balcony = ['slabB', 'slabG2', 'slabJ1', 'slabR'].includes(id);
   const ribbon = ['g3', 's1', 'h2', 'g4Hall', 'r2Annex', 'bAnnexA', 's7Lab'].includes(id);
   if (!balcony && !ribbon) return;
   const depth = balcony ? (id === 'slabB' ? 1.16 : 0.91) : 0.35;

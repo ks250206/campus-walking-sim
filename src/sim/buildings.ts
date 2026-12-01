@@ -5,6 +5,7 @@ import type { Pair, Polygon } from 'polygon-clipping';
 import { MINT_ROOF_COLOR, buildingStyleFor, hasMintRoof, officialFloors } from './buildingStyles';
 import { addCampusElevation } from './campusElevations';
 import type { CollisionWorld } from './collision';
+import { addEntranceDetails, addG1Balconies, addG1GroundFloor, addShopArcade } from './entranceFacades';
 import type { PassageSpec } from './extras';
 import { FACADE_STYLES, createFacadeMaterial } from './facade';
 import type { FacadeStyle, FacadeStyleId } from './facade';
@@ -129,6 +130,14 @@ export function buildBuildings(
 
     // 屋根の形: 小さな住宅は勾配屋根、それ以外は陸屋根
     const obb = orientedBox(ring, area);
+    if (b.n === 'H2棟' && b.lv === 2) {
+      const ceiling = b.b + 3.75;
+      const color = linearRgb(0xbab9ae);
+      addShopArcade(roofs, wallBuilder('entranceGlass'), ring, b.b, ceiling, b.t, hf, collision);
+      addSoffit(roofs, { ring, holes }, ceiling, color);
+      addFlatRoof(roofs, ring, holes, b, { ...style, parapet: 0.14 }, 0, height, obb, rand, color, () => false);
+      continue;
+    }
     if (b.u === 'roof') {
       // OSMの上屋。壁の衝突は置かず、屋根を支える柱の間を歩けるようにする。
       const pergola = b.n === '藤棚';
@@ -253,9 +262,32 @@ export function buildBuildings(
           const v0 = (from - baseY) * scale;
           const v1 = (wallTop - baseY) * scale;
           face.setData(len / bays, seed, v1, flag);
-          edge.panel(face, 0, len, 0, from, wallTop, bays, v0, v1);
-          if (b.c && !plain && !cut && r === part.ring)
-            addCampusElevation(roofs, edge, styleId, style, b.b, wallTop, from, vScale, bays, across);
+          if (styleId === 'slabG1' && len > 40) {
+            const ceiling = b.b + style.groundH / scale;
+            edge.panel(face, 0, len, 0, ceiling, wallTop, bays, style.groundH, v1);
+            addG1GroundFloor(roofs, wallBuilder('entranceGlass'), face, edge, collision, b.b, from, ceiling, scale, nx < 0);
+            addG1Balconies(roofs, edge, ceiling, style.floorH / scale, wallTop);
+          } else {
+            edge.panel(face, 0, len, 0, from, wallTop, bays, v0, v1);
+            if (styleId === 'slabG1') collision.addSegment(x0, z0, x1, z1);
+          }
+          if (b.c && !cut && r === part.ring) {
+            if (!plain) addCampusElevation(roofs, edge, styleId, style, b.b, wallTop, from, vScale, bays, across);
+            addEntranceDetails(
+              roofs,
+              wallBuilder('entranceGlass'),
+              edge,
+              styleId,
+              [nx, nz],
+              across,
+              b.b,
+              wallTop,
+              style.groundH / scale,
+              style.floorH / scale,
+              hf,
+              collision,
+            );
+          }
           if (flag === 2) {
             const front = nx * doorNormal[0] + nz * doorNormal[1] > 0;
             const side = (midX - glassMidpoint[0]) * doorNormal[1] - (midZ - glassMidpoint[1]) * doorNormal[0];
@@ -295,7 +327,7 @@ export function buildBuildings(
     };
 
     for (const part of grounded) {
-      collision.addRing(part.ring);
+      if (styleId !== 'slabG1') collision.addRing(part.ring);
       for (const h of part.holes) collision.addRing(h);
       addWalls(part, bottom, false);
       if (pitched) {

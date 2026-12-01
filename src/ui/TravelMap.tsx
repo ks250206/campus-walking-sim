@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { campusInfo, campusNote } from '../sim/buildingStyles';
 import type { HudState, Simulator } from '../sim/engine';
 import type { TravelDestination } from '../sim/fastTravel';
 import { FullMap } from './Minimap';
@@ -18,6 +19,8 @@ export function TravelMap({
 }) {
   const [name, setName] = useState('');
   const destination = sim.travelDestinations.find((entry) => entry.name === name);
+
+  const guide = campusInfo(name);
 
   return (
     <section aria-labelledby="map-title" className="absolute inset-0 flex justify-center bg-slate-950/80 p-3 sm:p-5">
@@ -70,6 +73,22 @@ export function TravelMap({
           >
             ファストトラベル
           </button>
+          {guide && (
+            <div className="col-span-2 mt-1.5 text-sm text-white/85">
+              <p>
+                {campusNote(name)}
+                {guide.rooms && ` ・ 講義室 ${guide.rooms}`}
+              </p>
+              <a
+                href={`https://www.ssc.titech.ac.jp/amap/home/suzukakedai/${guide.page}/`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-sky-200 underline"
+              >
+                {name}の写真・平面図（大学公式）
+              </a>
+            </div>
+          )}
         </form>
       </div>
     </section>

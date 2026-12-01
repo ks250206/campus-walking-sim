@@ -70,6 +70,9 @@ export function applyBuildingAppearance(buildings, photo) {
     } else if (building.c && !building.n && pointInRing([-47, -66], ring)) {
       // R2-A棟の北西端、構内道路に面した独立した2階建て。
       parts = [{ ...building, n: 'R2-D棟', lv: 2 }];
+    } else if (building.c && !building.n && pointInRing([3.2, 62.1], ring)) {
+      // H2棟の購買に面する2階の張り出し。1階は広場につながる柱廊。
+      parts = [{ ...building, n: 'H2棟', lv: 2 }];
     }
     for (const part of parts) {
       const color = photo && roofColor(photo, pairs(part.r), (part.h ?? []).map(pairs));

@@ -57,6 +57,8 @@ export interface StairSpec {
   treadColor?: number;
   /** 建物外壁に架かる鉄骨階段。階下の地形を残す。 */
   elevated?: boolean;
+  /** 下り方向の右側に、S6棟のコンクリートの側壁がある。 */
+  concreteSide?: boolean;
 }
 
 /** 地形とは別に歩ける面 (トンネルの床、階段の斜面) */
@@ -369,6 +371,17 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
     json.areas.push({ k: 'asphalt', r: court });
   }
 
+  const shopPorch = json.buildings.find((b) => b.n === 'H2棟' && b.lv === 2);
+  if (shopPorch) {
+    hf.flatten(shopPorch.r, shopPorch.b + 0.08, 1.8);
+    json.areas.push({ k: 'plaza', r: offsetConvex(shopPorch.r, 0.8), noLamps: true });
+  }
+  // 玄関1・2は車道脇の舗装から段差なく近づける。柱廊の下まで敷石を続ける。
+  if (json.buildings.some((b) => b.n === 'G1高層棟')) {
+    json.areas.push({ k: 'plaza', noLamps: true, r: [-8.7, 90.5, 2, 81.4, -1.2, 77.4, -12.1, 86.5] });
+    json.areas.push({ k: 'plaza', noLamps: true, r: [-1.8, 102.8, 10.1, 92.9, 14.2, 97.7, 2.1, 108] });
+  }
+
   const along = (d: number): [number, number] => [JUNCTION.x + G2_AXIS.x * d, JUNCTION.z + G2_AXIS.z * d];
   const [topX, topZ] = along(9); // 階段の上端
   const [bottomX, bottomZ] = along(25); // 階段の下端
@@ -473,6 +486,25 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
       handrails: 'sides',
       treadColor: 0x919799,
       elevated: true,
+    });
+  }
+  const s6 = json.buildings.find((b) => b.n === 'S6棟');
+  if (s6) {
+    // 公式2階平面図の東側の外階段。南端の踊り場で右折して玄関に入る。
+    exteriorStairs.push({
+      ax: 194.38,
+      az: 17.1,
+      ay: (s6.b + s6.t) / 2,
+      bx: 194.96,
+      bz: 9.74,
+      by: hf.heightAt(194.96, 9.74) + 0.035,
+      width: 1.74,
+      steps: 23,
+      landing: 1.48,
+      handrails: 'sides',
+      treadColor: 0xaba89d,
+      elevated: true,
+      concreteSide: true,
     });
   }
   shapeStairFlights(exteriorStairs, hf, strips);
