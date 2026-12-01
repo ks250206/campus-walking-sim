@@ -4,7 +4,7 @@ import { CanvasSource, Rectangle, Texture } from 'pixi.js';
 import { gateOffset } from './campusGates';
 import type { CollisionWorld } from './collision';
 import type { CampusExtras } from './extras';
-import { approachPoint, gatePoint, okabeHedge } from './gateApproach';
+import { approachPoint, entranceHedge, gatePoint, okabeHedge } from './gateApproach';
 import type { Heightfield } from './heightfield';
 import { signedDistanceToPolygon } from './heightfield';
 import { rampPoint, woodlandPath } from './j23Approach';
@@ -16,12 +16,13 @@ import type { CampusData } from './types';
 const TILE = 512;
 const COLS = 3;
 const ROWS = 2;
-/** アトラス内のタイル: 0,1 = 葉のかたまり, 2 = 針葉樹の全体, 3 = 広葉樹の全体, 4 = 低木, 5 = 無地 (幹用) */
+/** アトラス内のタイル: 0,1 = 葉のかたまり, 2 = 針葉樹の全体, 3 = 広葉樹の全体, 4 = 低木, 最終タイルを幹(5)と刈り込んだ葉面(6)で共有 */
 const tileRect = (i: number): [number, number, number, number] => {
-  const c = i % COLS;
-  const r = Math.floor(i / COLS);
+  const cell = Math.min(i, 5);
+  const c = cell % COLS;
+  const r = Math.floor(cell / COLS);
   const pad = 6 / TILE;
-  return [(c + pad) / COLS, (r + pad) / ROWS, (c + 1 - pad) / COLS, (r + 1 - pad) / ROWS];
+  return [(c + (i === 6 ? 0.5 : 0) + pad) / COLS, (r + pad) / ROWS, (c + (i === 5 ? 0.5 : 1) - pad) / COLS, (r + 1 - pad) / ROWS];
 };
 
 /** 葉と樹形のテクスチャを手続き的に描く */
@@ -156,6 +157,38 @@ function paintAtlas(): HTMLCanvasElement {
       ctx.fillStyle = `rgba(0, 0, 0, ${0.05 + rand() * 0.14})`;
       ctx.fillRect(cx - TILE / 2 + rand() * TILE, cy - TILE / 2 + rand() * TILE, 3 + rand() * 4, 20 + rand() * 60);
     }
+    // 同じアトラスの右半分に、透けのない枝葉の面を描く。近くでは葉脈と枝が見える。
+    ctx.beginPath();
+    ctx.rect(cx, cy - TILE / 2, TILE / 2, TILE);
+    ctx.clip();
+    ctx.fillStyle = '#37412a';
+    ctx.fillRect(cx, cy - TILE / 2, TILE / 2, TILE);
+    for (let i = 0; i < 340; i++) {
+      const x = cx + (rand() * TILE) / 2,
+        y = cy + (rand() - 0.5) * TILE,
+        a = rand() * 6.28;
+      const dx = Math.cos(a),
+        dy = Math.sin(a),
+        length = 14 + rand() * 30;
+      ctx.strokeStyle = rand() < 0.5 ? '#61533b' : '#494831';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + length * dx, y + length * dy);
+      ctx.stroke();
+      for (let k = 0; k < 6; k++) {
+        const side = k % 2 === 0 ? 1 : -1,
+          d = (k / 6) * length;
+        leaf(
+          x + dx * d - dy * side * 4,
+          y + dy * d + dx * side * 4,
+          3.4 + rand() * 4.6,
+          70 + rand() * 31,
+          21 + rand() * 23,
+          28 + rand() * 14,
+        );
+      }
+    }
   });
   return canvas;
 }
@@ -169,6 +202,9 @@ const foliageBit: ShaderBit = {
     vertex: {
       beforeTransform: /* glsl */ `
   {
+    if (aColor1.w != 0.0 && distance(vec2(aColor1.z, aColor1.w), uCameraPosition.xz) > 32.0) {
+      position.xyz = vec3(aColor1.z, 0.0, aColor1.w);
+    }
     float sway = aColor1.x;
     float phase = aColor1.y;
     position.x += (sin(uTime * 1.1 + phase) + sin(uTime * 2.7 + phase * 1.7) * 0.35) * sway;
@@ -302,6 +338,20 @@ export function buildVegetation(data: CampusData, hf: Heightfield, collision: Co
       }
     }
   }
+  // 坑口へ曲がった先の足元。幅約2.3 mの舗装は空け、林側は裾から肩高まで重ねる。
+  for (let i = 2; i < woodlandPath.length; i++) {
+    const [ax, az] = woodlandPath[i - 1],
+      [bx, bz] = woodlandPath[i],
+      len = Math.hypot(bx - ax, bz - az);
+    for (let d = 0.45; d < len; d += 1.1) {
+      for (const side of [-1, 1]) {
+        const off = side * (2.16 + woodlandRand() * 0.54);
+        const x = ax + ((bx - ax) * d - (bz - az) * off) / len,
+          z = az + ((bz - az) * d + (bx - ax) * off) / len;
+        hedgeClump(x, hf.surfaceAt(x, z), z, 0.55 + woodlandRand() * 0.77, woodlandRand);
+      }
+    }
+  }
   for (const distance of [6, 7.4, 8, 9.1, 21, 22, 22.9, 24, 25.5, 26.3, 29, 30.2]) {
     undergrowth(...rampPoint(distance, -3.5 - woodlandRand()));
   }
@@ -332,17 +382,126 @@ export function buildVegetation(data: CampusData, hf: Heightfield, collision: Co
       hedgeClump(x, hf.surfaceAt(x, z), z, 1.85 + rand() * 0.38, rand);
     }
   }
+  // 刈り込んだ生け垣は連続した側面と天端を持つ。折れ角では両側の稜線を留め継ぎにする。
+  function addClippedHedge(points: readonly (readonly [number, number])[], height: number, half: number, olive: boolean): void {
+    const rng = mulberry32(olive ? 613 : 715);
+    const [u0, v0, u1, v1] = tileRect(6);
+    const normals = points.slice(1).map(([x, z], i) => {
+      const dx = x - points[i][0],
+        dz = z - points[i][1],
+        len = Math.hypot(dx, dz);
+      return [-dz / len, dx / len];
+    });
+    const cross = (x: number, z: number, nx: number, nz: number, h: number) => {
+      const w = half * (0.97 + rng() * 0.06);
+      const y = hf.surfaceAt(x, z);
+      return [
+        [-w * 0.9, -0.06],
+        [-w, h * 0.78],
+        [-w * 0.81, h],
+        [w * 0.81, h],
+        [w, h * 0.78],
+        [w * 0.9, -0.06],
+      ].map(([side, lift]) => [x + nx * side, y + lift, z + nz * side]);
+    };
+    const corner = (i: number) => {
+      const [ax, az] = normals[Math.max(0, i - 1)],
+        [bx, bz] = normals[Math.min(i, normals.length - 1)];
+      const divisor = 1 + ax * bx + az * bz;
+      return cross(...points[i], (ax + bx) / divisor, (az + bz) / divisor, height);
+    };
+    let prev = corner(0);
+    for (let i = 0; i < normals.length; i++) {
+      const [ax, az] = points[i],
+        [bx, bz] = points[i + 1],
+        [nx, nz] = normals[i];
+      const count = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.86);
+      for (let j = 1; j <= count; j++) {
+        const x = ax + ((bx - ax) * j) / count,
+          z = az + ((bz - az) * j) / count;
+        const next = j === count ? corner(i + 1) : cross(x, z, nx, nz, height + (rng() - 0.5) * 0.075);
+        const mb = builderFor(near, x, z);
+        mb.setData(0, 0, 0, 0);
+        for (let k = 0; k < 5; k++) {
+          const shade = 0.92 + rng() * 0.12,
+            side = k < 2 ? -1 : 1;
+          const tilt = k === 2 ? 1 : k === 1 || k === 3 ? 0.72 : 0.22;
+          const normal = [nx * side * (1 - tilt), tilt, nz * side * (1 - tilt)];
+          const uA = j % 2 ? u0 : u1,
+            uB = j % 2 ? u1 : u0;
+          const texHeight = Math.hypot(next[k][0] - next[k + 1][0], next[k][1] - next[k + 1][1], next[k][2] - next[k + 1][2]);
+          const va = v0 + (v1 - v0) * rng() * 0.12,
+            vb = va + (v1 - v0) * Math.min(0.86, texHeight / 2.25);
+          const vertex = (p: number[], u: number, v: number, at: number) => {
+            const light = shade * (at === 0 || at === 5 ? 0.66 : 1);
+            mb.color(light * (olive ? 1.02 : 1.0), light * (olive ? 0.83 : 0.96), light * (olive ? 0.72 : 0.83));
+            return mb.vertex(p[0], p[1], p[2], normal[0], normal[1], normal[2], u, v);
+          };
+          mb.quad(
+            vertex(prev[k], uA, va, k),
+            vertex(prev[k + 1], uA, vb, k + 1),
+            vertex(next[k + 1], uB, vb, k + 1),
+            vertex(next[k], uB, va, k),
+          );
+        }
+        for (const k of [0, 5]) collision.addSegment(prev[k][0], prev[k][2], next[k][0], next[k][2], next[2][1]);
+        // 端面の六角形を、法線を外に向けて閉じる。
+        const cap = i === 0 && j === 1 ? prev : i === normals.length - 1 && j === count ? next : null;
+        if (cap) {
+          const sign = cap === prev ? -1 : 1;
+          const ids = cap.map(([px, py, pz], k) =>
+            mb.vertex(
+              px,
+              py,
+              pz,
+              sign * nz,
+              0,
+              -sign * nx,
+              u0 + (u1 - u0) * (k < 3 ? 0.26 : 0.74),
+              v0 + (v1 - v0) * (k === 0 || k === 5 ? 0.75 : 0.32),
+            ),
+          );
+          for (let k = 1; k < 5; k++) mb.tri(ids[0], ids[sign < 0 ? k + 1 : k], ids[sign < 0 ? k : k + 1]);
+          collision.addSegment(cap[0][0], cap[0][2], cap[5][0], cap[5][2], cap[2][1]);
+        }
+        // 小枝と新葉が稜線を少し越える。各面の葉の板は近距離だけ見せる。
+        for (const side of [-1, 1]) {
+          const shoulder = side < 0 ? 1 : 4,
+            crown = side < 0 ? 2 : 3;
+          const t = 0.18 + rng() * 0.64;
+          const center = next[crown].map(
+            (v, k) => ((v + prev[crown][k]) / 2) * (1 - t) + ((next[shoulder][k] + prev[shoulder][k]) / 2) * t,
+          );
+          const size = 0.04 + rng() * 0.045;
+          mb.color(0.42, 0.48, 0.28, 0.25);
+          mb.setData(0.006, rng() * 6.28, center[0], center[2]);
+          for (let tip = 0; tip < 3; tip++) {
+            const along = (rng() - 0.5) * 0.51;
+            addCard(
+              mb,
+              center[0] + nz * along + side * nx * 0.041,
+              center[1] + (rng() - 0.5) * 0.14,
+              center[2] - nx * along + side * nz * 0.041,
+              nz * size,
+              0,
+              -nx * size,
+              -side * nx * 0.022,
+              size * 0.7,
+              -side * nz * 0.022,
+              center[0],
+              center[1] - 0.13,
+              center[2],
+              0,
+              tip % 2 === 0,
+            );
+          }
+        }
+        prev = next;
+      }
+    }
+  }
   const gateRand = mulberry32(612);
-  const entranceHedge = (along: number, right: number): void => {
-    const [x, z] = gatePoint(along, right);
-    const y = hf.surfaceAt(x, z);
-    const h = 2.07 + gateRand() * 0.1;
-    hedgeClump(x, y, z, 1.18, gateRand, true);
-    hedgeClump(x, y + h - 1.22, z, 1.22, gateRand, true);
-    collision.addCircle(x, z, 0.77, y + h);
-  };
-  for (let along = 0; along < 15; along += 0.48) entranceHedge(along, -3.05);
-  for (let right = -3.53; right > -8.2; right -= 0.48) entranceHedge(0, right);
+  addClippedHedge(entranceHedge, 2.32, 0.87, true);
   // 袖壁の上に見える法面の樹木。
   for (const [along, right, height] of [
     [7.5, 9, 3.9],
@@ -356,18 +515,23 @@ export function buildVegetation(data: CampusData, hf: Heightfield, collision: Co
     collision.addCircle(x, z, 0.2, y + height * 0.4);
   }
   const hedgeRand = mulberry32(714);
-  for (let i = 1; i < okabeHedge.length; i++) {
-    const [ax, az] = okabeHedge[i - 1];
-    const [bx, bz] = okabeHedge[i];
-    const count = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.58);
-    for (let j = 0; j < count; j++) {
-      const t = j / count;
-      const x = ax + (bx - ax) * t;
-      const z = az + (bz - az) * t;
-      const y = hf.surfaceAt(x, z);
-      const h = 1.12 + hedgeRand() * 0.12;
-      hedgeClump(x, y, z, h, hedgeRand);
-      collision.addCircle(x, z, 0.77, y + h);
+  addClippedHedge(okabeHedge, 1.26, 0.79, false);
+
+  // 舗装から離れた側の枝先は刈り込み線から少しこぼれる。歩道側の輪郭は連続させる。
+  for (let along = 0.7; along < 21; along += 1.3 + hedgeRand() * 1.2) {
+    const [x, z] = approachPoint(along, 4.04 + hedgeRand() * 0.34);
+    hedgeClump(x, hf.surfaceAt(x, z), z, 0.85 + hedgeRand() * 0.44, hedgeRand, true);
+  }
+  for (const [cx, cz, radius] of [
+    [-83.8, -76.5, 2.35],
+    [-72.1, -100.1, 1.65],
+  ]) {
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.4,
+        r = radius * Math.sqrt(i / 14);
+      const x = cx + Math.cos(a) * r,
+        z = cz + Math.sin(a) * r;
+      hedgeClump(x, hf.surfaceAt(x, z), z, 0.64 + hedgeRand() * 0.52, hedgeRand);
     }
   }
   // 車止めの先、左側の針葉樹のまとまり。

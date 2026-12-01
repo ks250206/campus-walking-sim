@@ -110,6 +110,8 @@ export function addWorkshopFront(
     const y = hf.heightAt(...edge.at(door, 0.24));
     edge.box(mb, door, 0.12, y - 0.12, 1.04, 2.2, 0.13, 0xcccac0);
     edge.box(mb, door, 0.2, y + 1.05, 0.79, 0.84, 0.05, 0x576761);
+    edge.box(mb, door + 0.38, 0.242, y + 0.95, 0.12, 0.036, 0.07, 0x73766d);
+    edge.box(mb, door, 0.24, y + 0.02, 1.16, 0.052, 0.39, 0x9b998d);
     const s = center - width * 0.26;
     const gy = hf.heightAt(...edge.at(s, 0.4));
     edge.box(mb, s, 0.39, gy - 0.04, 1.14, 0.17, 0.7, 0x86857c);

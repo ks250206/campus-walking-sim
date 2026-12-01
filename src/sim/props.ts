@@ -4,11 +4,11 @@ import { CanvasSource, Texture } from 'pixi.js';
 import type { CollisionWorld } from './collision';
 import type { Decks } from './decks';
 import type { CampusExtras, StairSpec, TunnelSpec, WoodDeckSpec } from './extras';
-import { approachLength, approachPoint, gateForward, gatePoint } from './gateApproach';
+import { approachLength, approachPoint, entranceHedge, gateForward, gatePoint, okabeBeds, okabeHedge } from './gateApproach';
 import { addGateModels } from './gateModels';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon, signedDistanceToPolygon } from './heightfield';
-import { doorNormal, entrancePoint, forkDistance, rampOut, rampPoint } from './j23Approach';
+import { doorNormal, entrancePoint, forkDistance, rampOut, rampPoint, woodlandPath } from './j23Approach';
 import { MeshBuilder, linearRgb } from './meshBuilder';
 import { hash2, mulberry32 } from './rng';
 import { deckBit, surfaceBit } from './shaderBits';
@@ -326,20 +326,24 @@ function addRail(
     const t = i / posts;
     mb.box(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, 0.05, height, 0.05);
   }
-  const ux = (b[0] - a[0]) / len;
-  const uz = (b[2] - a[2]) / len;
-  const nx = -uz * 0.025;
-  const nz = ux * 0.025;
-  for (const h of bars) {
-    const p0 = [a[0] - nx, a[1] + h, a[2] - nz];
-    const p1 = [b[0] - nx, b[1] + h, b[2] - nz];
-    const q0 = [a[0] + nx, a[1] + h, a[2] + nz];
-    const q1 = [b[0] + nx, b[1] + h, b[2] + nz];
-    const up = (v: number[]): number[] => [v[0], v[1] - 0.045, v[2]];
-    mb.quadPoints(up(p0), up(p1), p1, p0);
-    mb.quadPoints(up(q1), up(q0), q0, q1);
-    mb.quadPoints(p0, p1, q1, q0);
-  }
+  for (const h of bars) railSpan(mb, [a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]], 0.05);
+}
+
+/** 傾斜した角材。両端は支柱か隣の部材に接する。 */
+function railSpan(mb: MeshBuilder, a: number[], b: number[], width: number): void {
+  const dx = b[0] - a[0],
+    dz = b[2] - a[2],
+    len = Math.hypot(dx, dz);
+  const nx = ((-dz / len) * width) / 2,
+    nz = ((dx / len) * width) / 2;
+  const side = (p: number[], k: number, h: number) => [p[0] + k * nx, p[1] + h, p[2] + k * nz];
+  const al = side(a, -1, 0),
+    ar = side(a, 1, 0),
+    bl = side(b, -1, 0),
+    br = side(b, 1, 0);
+  mb.quadPoints(al, ar, br, bl);
+  mb.quadPoints(al, bl, side(b, -1, -width), side(a, -1, -width));
+  mb.quadPoints(ar, side(a, 1, -width), side(b, 1, -width), br);
 }
 
 // ---------------------------------------------------------------- トンネル
@@ -463,6 +467,24 @@ function addStairs(mb: MeshBuilder, st: StairSpec, collision: CollisionWorld): v
     const top = st.ay - (i + 1) * rise;
     setHex(mb, st.treadColor ?? (i % 2 ? 0xaeaba3 : 0xa6a39b));
     mb.box(st.ax + ux * d, top - thickness, st.az + uz * d, run + 0.02, thickness, st.width, rot);
+    if (st.stoneSlabs) {
+      // 広幅の石段。段鼻を明るくし、踏面には石材の継ぎ目を通す。
+      const x = st.ax + ux * d,
+        z = st.az + uz * d;
+      setHex(mb, 0xc3bdb0);
+      mb.box(x + ux * (run / 2 - 0.035), top, z + uz * (run / 2 - 0.035), 0.07, 0.008, st.width, rot);
+      setHex(mb, 0x787973);
+      const units = Math.round(st.width / 1.2);
+      for (let k = 1; k < units; k++) {
+        const off = ((k + (i % 2) * 0.5) / units) * st.width - st.width / 2;
+        mb.quadPoints(
+          [x - (ux * run) / 2 + nx * off, top + 0.006, z - (uz * run) / 2 + nz * off],
+          [x - (ux * run) / 2 + nx * (off + 0.023), top + 0.006, z - (uz * run) / 2 + nz * (off + 0.023)],
+          [x + (ux * run) / 2 + nx * (off + 0.023), top + 0.006, z + (uz * run) / 2 + nz * (off + 0.023)],
+          [x + (ux * run) / 2 + nx * off, top + 0.006, z + (uz * run) / 2 + nz * off],
+        );
+      }
+    }
   }
   // 上下の踊り場: 地面との継ぎ目を隠すコンクリートの床
   setHex(mb, st.treadColor ?? 0xa9a69e);
@@ -809,6 +831,50 @@ function addTennisCourts(mb: MeshBuilder, json: CampusJson, hf: Heightfield, col
   }
 }
 
+/** 道の縁の敷石や側溝。頂点で留め継ぎし、各石の四隅を地形メッシュに載せる。 */
+function pavingBand(
+  mb: MeshBuilder,
+  hf: Heightfield,
+  points: readonly (readonly [number, number])[],
+  offset: number,
+  width: number,
+  color: number,
+  lift: number,
+  joint = 0,
+): void {
+  const normals = points.slice(1).map(([x, z], i) => {
+    const dx = x - points[i][0],
+      dz = z - points[i][1],
+      len = Math.hypot(dx, dz);
+    return [-dz / len, dx / len];
+  });
+  const at = (i: number, side: number) => {
+    const a = normals[Math.max(0, i - 1)],
+      b = normals[Math.min(i, normals.length - 1)];
+    const m = side / (1 + a[0] * b[0] + a[1] * b[1]);
+    return [points[i][0] + (a[0] + b[0]) * m, points[i][1] + (a[1] + b[1]) * m];
+  };
+  for (let i = 1; i < points.length; i++) {
+    const left = at(i - 1, offset - width / 2),
+      right = at(i - 1, offset + width / 2);
+    const endL = at(i, offset - width / 2),
+      endR = at(i, offset + width / 2);
+    const length = Math.hypot(endL[0] - left[0], endL[1] - left[1]),
+      count = Math.max(1, Math.ceil(length / 0.83));
+    const point = (a: number[], b: number[], t: number) => {
+      const x = a[0] + (b[0] - a[0]) * t,
+        z = a[1] + (b[1] - a[1]) * t;
+      return [x, hf.heightAt(x, z) + lift, z];
+    };
+    for (let k = 0; k < count; k++) {
+      const t0 = k / count,
+        t1 = (k + 1) / count - joint / Math.max(length, 0.1);
+      setHex(mb, color, joint ? 0.94 + (hash2(i, k) % 13) * 0.009 : 1);
+      mb.quadPoints(point(left, endL, t0), point(right, endR, t0), point(right, endR, t1), point(left, endL, t1));
+    }
+  }
+}
+
 /** 写真7の車止めは中央の1本が構内寄り。左右の間を歩いて通り抜けられる。 */
 function addGateApproach(mb: MeshBuilder, hf: Heightfield, collision: CollisionWorld): void {
   const ground = (along: number, right: number, lift = 0): number[] => {
@@ -827,6 +893,25 @@ function addGateApproach(mb: MeshBuilder, hf: Heightfield, collision: CollisionW
     mb.cylinder(x, y + 0.62, z, 0.113, 0.113, 0.055, 12);
     collision.addCircle(x, z, 0.11, y + 0.75);
   }
+  // 写真7の灰色の敷石と縁石。広場へ入ると誘導線は野営場の角で階段へ折れる。
+  const walk = [approachPoint(0, 0), approachPoint(approachLength, 0)];
+  // 正方形の平板を誘導ブロックの両側に敷く。目地は細く、縁石と別の高さで納める。
+  for (let lane = 0; lane < 8; lane++) {
+    pavingBand(mb, hf, walk, (lane - 3.5) * 0.53, 0.52, lane % 3 === 0 ? 0xa39e91 : 0xaaa69b, 0.012, 0.012);
+  }
+  pavingBand(mb, hf, entranceHedge, 0, 2.12, 0x635746, 0.021);
+  for (const side of [-2.21, 2.21]) pavingBand(mb, hf, walk, side, 0.18, 0x92918a, 0.032, 0.012);
+  pavingBand(mb, hf, okabeHedge, 0, 1.9, 0x625744, 0.028);
+  const guide: [number, number][] = [
+    approachPoint(approachLength, -0.85),
+    [-95.7, -101.9],
+    [-75.65, -94.15],
+    [-72.7, -74.9],
+    [-73.8, -73.1],
+  ];
+  pavingBand(mb, hf, guide, 0, 0.31, 0xc8a059, 0.045, 0.009);
+  for (const side of [-0.09, 0, 0.09]) pavingBand(mb, hf, guide, side, 0.024, 0xe0b967, 0.054);
+  for (const bed of okabeBeds) pavingBand(mb, hf, [...bed, bed[0]], 0, 0.18, 0x909184, 0.06, 0.018);
   // 左縁の短い手すり。斜面に沿って支柱と握りをつなぐ。
   const a = ground(3, -2.22);
   const b = ground(8, -2.22);
@@ -845,9 +930,9 @@ function addGateApproach(mb: MeshBuilder, hf: Heightfield, collision: CollisionW
   for (let along = 0; along < approachLength; along += 0.6) {
     const end = Math.min(along + 0.59, approachLength);
     setHex(mb, 0xd4af5e);
-    strip(along, end, -0.85, 0.31, 0.018);
+    strip(along, end, -0.85, 0.31, 0.035);
     setHex(mb, 0xe9c777);
-    for (const right of [-0.94, -0.88, -0.82, -0.76]) strip(along, end, right, 0.023, 0.024);
+    for (const right of [-0.94, -0.88, -0.82, -0.76]) strip(along, end, right, 0.023, 0.045);
   }
 }
 
@@ -862,7 +947,7 @@ function addGate(mb: MeshBuilder, signMesh: MeshBuilder, signs: SignAtlas, hf: H
   };
 
   // 駅側に銘板を向けた壁が、通路に沿って奥へ折れる。白い笠木も壁の幅に合わせる。
-  const top = base + 3.18;
+  const top = base + 3.65;
   const panel = signs.add(128, 128, (ctx, w, h) => {
     ctx.fillStyle = '#dad9d2';
     ctx.fillRect(0, 0, w, h);
@@ -884,7 +969,7 @@ function addGate(mb: MeshBuilder, signMesh: MeshBuilder, signs: SignAtlas, hf: H
   });
   const wallRun = (along: number, right: number, length: number, width: number, front: boolean): void => {
     box(along, right, base - 0.4, length, width, top - base + 0.4, 0xc6c5bf);
-    box(along, right, top, length + 0.12, width + 0.12, 0.15, 0xdcdad2);
+    box(along, right, top, length + 0.16, width + 0.16, 0.19, 0xe0ded4);
     const span = front ? width : length;
     const cols = Math.ceil(span / 1.4);
     const normal = front ? [-gateForward.x, -gateForward.z] : [gateForward.z, -gateForward.x];
@@ -904,8 +989,8 @@ function addGate(mb: MeshBuilder, signMesh: MeshBuilder, signs: SignAtlas, hf: H
     ].flatMap(([a, r]) => gatePoint(along + (a * length) / 2, right + (r * width) / 2));
     collision.addRing(ring, top + 0.15);
   };
-  wallRun(1.7, 4.42, 0.42, 4.04, true);
-  wallRun(8.2, 2.61, 12.6, 0.42, false);
+  wallRun(1.7, 4.42, 0.46, 4.42, true);
+  wallRun(8.2, 2.42, 12.6, 0.46, false);
 
   const plate = signs.add(512, 64, (ctx, w, h) => {
     ctx.fillStyle = '#adada6';
@@ -916,13 +1001,13 @@ function addGate(mb: MeshBuilder, signMesh: MeshBuilder, signs: SignAtlas, hf: H
     ctx.font = '600 30px "Noto Sans JP", sans-serif';
     ctx.fillText('東京科学大学　横浜キャンパス', w / 2, h / 2);
   });
-  const [px, pz] = gatePoint(1.48, 4.75);
-  addSignQuad(signMesh, px, base + 1.88, pz, 2.2, 0.26, -gateForward.x, -gateForward.z, plate);
+  const [px, pz] = gatePoint(1.457, 4.75);
+  addSignQuad(signMesh, px, base + 2.12, pz, 2.2, 0.26, -gateForward.x, -gateForward.z, plate);
 
   // 通路側の壁面に掲示された案内用紙。
   for (const along of [4.8, 10.7]) {
-    box(along, 2.39, base + 1.05, 0.46, 0.022, 0.69, 0x898c88);
-    box(along, 2.376, base + 1.07, 0.42, 0.01, 0.65, 0xd9dbd5);
+    box(along, 2.18, base + 1.05, 0.46, 0.022, 0.69, 0x898c88);
+    box(along, 2.167, base + 1.07, 0.42, 0.01, 0.65, 0xd9dbd5);
   }
 
   // 大判の敷石。誘導ブロックは車止めの切れ目を通し、駅側の縁に警告ブロックを置く。
@@ -932,7 +1017,7 @@ function addGate(mb: MeshBuilder, signMesh: MeshBuilder, signs: SignAtlas, hf: H
     for (let j = -4; j <= last; j++) {
       const right = (j + 0.5) * 0.6;
       const y = hf.heightAt(...gatePoint(along, right));
-      const shade = [0xa7a6a1, 0xb4b1a9, 0xadaba4][hash2(i, j) % 3];
+      const shade = [0x96958d, 0xa7a39a, 0x9e9c92][hash2(i, j) % 3];
       box(along, right, y + 0.014, 0.591, 0.591, 0.015, shade);
     }
     box(along, -0.68, base + 0.034, 0.59, 0.3, 0.014, 0xd8b359);
@@ -1050,6 +1135,11 @@ function addJ23Entrance(mb: MeshBuilder, signMesh: MeshBuilder, signs: SignAtlas
     collision.addSegment(a[0], a[2], b[0], b[2], Math.max(a[1], b[1]) + 0.93);
   }
 
+  // 写真の明るい舗装帯は腰掛けの内側で戸口まで連続し、小径の林側には側溝が見える。
+  pavingBand(mb, hf, [rampPoint(32, 1.55), rampPoint(3, 1.55)], 0, 1.04, 0xc6c1b4, 0.044, 0.009);
+  const wooded = woodlandPath.slice(1);
+  pavingBand(mb, hf, wooded, -1.04, 0.23, 0x8f9187, 0.05, 0.012);
+  pavingBand(mb, hf, wooded, -1.04, 0.09, 0x4c5752, 0.058);
   // 左の案内柱を分岐の玄関側に立て、どちらからも曲がり口を塞がない。
   const [sx, sz] = rampPoint(forkDistance - 2.8, -2.45);
   const sy = hf.heightAt(sx, sz);
@@ -1059,10 +1149,10 @@ function addJ23Entrance(mb: MeshBuilder, signMesh: MeshBuilder, signs: SignAtlas
   const labels = ['↑  J2・J3棟', '←  G地区'];
   for (const [i, label] of labels.entries()) {
     const y = sy + 2.12 - i * 0.24;
-    setHex(mb, 0x344e69);
+    setHex(mb, i === 0 ? 0x345578 : 0x366b50);
     mb.box(sx, y - 0.105, sz, 1.12, 0.21, 0.08, signRot);
     const uv = signs.add(192, 36, (ctx, w, h) => {
-      ctx.fillStyle = '#344e69';
+      ctx.fillStyle = i === 0 ? '#345578' : '#366b50';
       ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 25px sans-serif';
@@ -1073,7 +1163,24 @@ function addJ23Entrance(mb: MeshBuilder, signMesh: MeshBuilder, signs: SignAtlas
     addSignQuad(signMesh, sx + rampOut[0] * 0.045, y, sz + rampOut[1] * 0.045, 1.12, 0.21, ...rampOut, uv);
   }
   collision.addCircle(sx, sz, 0.08, sy + 2.23);
-  for (const d of [7, 10, 19, 23]) {
+  // 鎖は分岐の手前と奥で切れ、左の小径への入口は開いている。
+  for (const [start, end] of [
+    [6.7, 10],
+    [19, 22.2],
+    [22.2, 25.5],
+  ]) {
+    const a = rampPoint(start, -2),
+      b = rampPoint(end, -2);
+    const point = (t: number) => {
+      const x = a[0] + (b[0] - a[0]) * t,
+        z = a[1] + (b[1] - a[1]) * t;
+      return [x, hf.heightAt(x, z) + 0.47 - 0.15 * 4 * t * (1 - t), z];
+    };
+    setHex(mb, 0x535650);
+    for (let n = 0; n < 4; n++) railSpan(mb, point(n / 4), point((n + 1) / 4), 0.024);
+    collision.addSegment(...a, ...b, Math.max(hf.heightAt(...a), hf.heightAt(...b)) + 0.47);
+  }
+  for (const d of [6.7, 10, 19, 22.2, 25.5]) {
     const [x, z] = rampPoint(d, -2);
     const y = hf.heightAt(x, z);
     setHex(mb, 0x484c47);

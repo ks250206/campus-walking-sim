@@ -1,5 +1,5 @@
 import { addGatePaths, campusGates, type CampusGate } from './campusGates';
-import { okabeHedge } from './gateApproach';
+import { okabeBeds, okabeHedge } from './gateApproach';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon } from './heightfield';
 import { addJ23Approach } from './j23Approach';
@@ -55,6 +55,7 @@ export interface StairSpec {
   landing: number;
   handrails?: boolean | 'sides';
   treadColor?: number;
+  stoneSlabs?: boolean;
   /** 建物外壁に架かる鉄骨階段。階下の地形を残す。 */
   elevated?: boolean;
   /** 下り方向の右側に、S6棟のコンクリートの側壁がある。 */
@@ -222,7 +223,7 @@ function buildWoodDeck(json: CampusJson, hf: Heightfield): WoodDeckSpec {
 function addOkabePlaza(json: CampusJson, hf: Heightfield): StairSpec {
   const [ax, az] = [-77.05, -68.62];
   const [bx, bz] = [-73.34, -64.58];
-  const width = 15;
+  const width = 14.8;
   const len = Math.hypot(bx - ax, bz - az);
   const ux = (bx - ax) / len;
   const uz = (bz - az) / len;
@@ -231,13 +232,15 @@ function addOkabePlaza(json: CampusJson, hf: Heightfield): StairSpec {
   const ay = hf.heightAt(-79.15, -70.97);
   const by = hf.heightAt(-69.27, -59.94);
   const steps = Math.round((ay - by) / 0.14);
-  const landing = 1.4;
+  const landing = 1.8;
   const half = width / 2;
 
   // 踊り場まで幅広く舗装し、野営場の生け垣と階段脇の植栽の間に通路を残す。
   json.areas.push({
     k: 'plaza',
     n: '岡部野営場前広場',
+    // 階段側だけが舗装内の島。外周側の植え込みは既に広場の外にある。
+    h: [okabeBeds[0].flat()],
     noLamps: true,
     r: [
       ...okabeHedge.slice(1),
@@ -267,10 +270,11 @@ function addOkabePlaza(json: CampusJson, hf: Heightfield): StairSpec {
       [-105.7, -104.8],
     ].flat(),
   });
+  for (const bed of okabeBeds) json.areas.push({ k: 'scrub', r: bed.flat() });
   const road = json.roads.find((r) => r.k === 'steps' && near(r.p[0], ax) && near(r.p[1], az));
   if (road) road.w = width;
 
-  return { ax, az, bx, bz, ay, by, width, steps, landing, handrails: false };
+  return { ax, az, bx, bz, ay, by, width, steps, landing, stoneSlabs: true, handrails: false };
 }
 
 /** すずかけ門の経路写真3。駅前広場に接するOSMの2本のstepsのうち、広場側の直線区間。 */

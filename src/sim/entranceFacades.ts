@@ -86,7 +86,23 @@ export function addG1Balconies(mb: MeshBuilder, edge: FacadeEdge, first: number,
   const mid = edge.length / 2;
   for (let y = first; y < top - 1.0; y += story) {
     edge.box(mb, mid, 0.65, y - 0.19, edge.length, 0.22, 1.42, 0xc1c3c1);
-    for (let i = 0; i < 6; i++) edge.box(mb, mid, 1.34, y + 0.1 + i * 0.176, edge.length, 0.09, 0.15, 0xc3c8c7);
+    // 斜めに折った金属羽根。通りから見上げると、細い前縁の後ろに暗い裏面と窓が見える。
+    const point = (s: number, out: number, lift: number) => {
+      const [x, z] = edge.at(s, out);
+      return [x, y + lift, z];
+    };
+    for (let i = 0; i < 6; i++) {
+      const level = 0.13 + i * 0.18;
+      const a = point(0, 1.41, level),
+        b = point(edge.length, 1.41, level);
+      const c = point(edge.length, 1.24, level + 0.055),
+        d = point(0, 1.24, level + 0.055);
+      mb.color(...linearRgb(0xb7bdbd));
+      mb.quadPoints(a, b, c, d);
+      mb.color(...linearRgb(0x737d80));
+      mb.quadPoints(d, c, b, a);
+      edge.box(mb, mid, 1.41, y + level - 0.034, edge.length, 0.039, 0.036, 0xc5cbcb);
+    }
     for (let s = 0.15; s < edge.length; s += 3.55) edge.box(mb, s, 1.22, y, 0.075, 1.12, 0.09, 0x7d817e);
   }
   for (let i = 0; i <= 8; i++) {
@@ -119,11 +135,11 @@ export function addShopArcade(
     if (nx < 0 && nz < 0) continue; // 本体と接する内側
     const mid = len / 2;
     // 広場側の褐色の壁を額縁状に残し、H1側の端は2階の開放廊下とする。
-    const color = 0xaf916e;
-    edge.box(mb, mid, 0, ceiling, len, 0.83, 0.32, color);
+    const color = 0xa68969;
+    edge.box(mb, mid, 0, ceiling, len, 1.08, 0.32, color);
     edge.box(mb, mid, 0, top - 1.02, len, 1.02, 0.32, color);
     const openEnd = len > 10 && nz > 0.5;
-    const glazedWidth = openEnd ? len * 0.59 : len - 0.68;
+    const glazedWidth = openEnd ? len * 0.56 : len - 0.68;
     if (nz > 0 || nx < 0) {
       glazing(
         glass,
@@ -131,13 +147,18 @@ export function addShopArcade(
         edge,
         0.34 + glazedWidth / 2,
         -0.17,
-        ceiling + 0.83,
+        ceiling + 1.08,
         glazedWidth,
-        top - ceiling - 1.85,
+        top - ceiling - 2.1,
         Math.max(2, Math.round(glazedWidth / 1.35)),
       );
     }
-    if (openEnd) edge.box(mb, glazedWidth + 0.5, 0, ceiling, 0.64, top - ceiling, 0.35, color);
+    if (openEnd) {
+      edge.box(mb, glazedWidth + 0.5, 0, ceiling, 0.64, top - ceiling, 0.35, color);
+      // 開放廊下の奥の手すりと、購買の柱に載る水平梁。
+      edge.box(mb, (len + glazedWidth) / 2, -0.45, ceiling + 1.35, len - glazedWidth - 0.65, 0.065, 0.09, 0x838b88);
+    }
+    edge.box(mb, mid, -0.27, ceiling - 0.29, len, 0.29, 0.65, 0xaca899);
     for (const s of [0.27, len - 0.27]) edge.box(mb, s, 0, ceiling, 0.54, top - ceiling, 0.35, color);
     if (nx < 0) continue;
     const columns = Math.max(1, Math.round(len / 5.8));
@@ -145,7 +166,9 @@ export function addShopArcade(
       const [x, z] = edge.at(((k + 0.3) * len) / columns, -0.32);
       const y = Math.min(base, hf.heightAt(x, z)) - 0.1;
       mb.color(...linearRgb(0xc4beb0));
-      mb.cylinder(x, y, z, 0.33, 0.33, ceiling - y, 12);
+      mb.cylinder(x, y, z, 0.33, 0.33, ceiling - y, 16);
+      mb.color(...linearRgb(0x9a978a));
+      mb.cylinder(x, y, z, 0.345, 0.345, 0.27, 16);
       collision.addCircle(x, z, 0.33, ceiling);
     }
   }
@@ -209,7 +232,13 @@ export function addEntranceDetails(
     const y = hf.heightAt(...edge.at(len * 0.68, 0.25));
     glazing(glass, roofs, edge, len * 0.51, 0.11, y - 0.02, len * 0.92, 3.42, 15);
     glazing(glass, roofs, edge, len * 0.68, 0.21, y, 2.8, 2.32, 2);
-    edge.box(roofs, len * 0.68, 0.24, y + 2.33, 3, 0.16, 0.21, 0xb8bdb8);
+    const door = len * 0.68;
+    edge.box(roofs, door, 0.34, y - 0.01, 2.88, 0.055, 0.55, 0x92928a);
+    edge.box(roofs, door, 0.31, y + 2.31, 3.14, 0.23, 0.31, 0xa9aeaa);
+    for (const s of [door - 0.7, door + 0.7]) {
+      edge.box(roofs, s, 0.275, y + 1.2, 1.21, 0.046, 0.018, 0xc3c8bb);
+      edge.box(roofs, s + 0.38, 0.28, y + 1.48, 0.25, 0.35, 0.025, 0xdad9c9);
+    }
     glazing(glass, roofs, edge, len * 0.86, 0.18, base + 4.35, 7.1, 3.25, 6);
     edge.box(roofs, len * 0.86, 0.61, base + 4.0, 7.7, 0.31, 1.32, 0xa6afb3);
     addHallCorner(roofs, edge, len - 4.45, 8.9, base + 7.92, wallTop);
