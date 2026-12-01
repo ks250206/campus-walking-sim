@@ -15,6 +15,10 @@ export interface FacadeStyle {
   glass: number;
   /** ガラスの映り込みの強さ */
   reflect: number;
+  /** 空を映すカーテンウォールの青み */
+  skyTint?: number;
+  /** 打放しコンクリートの雨だれと型枠跡 */
+  exposedConcrete?: boolean;
   /** 階高 */
   floorH: number;
   /** 1 階の階高 (0 なら他の階と同じ) */
@@ -59,7 +63,7 @@ export interface FacadeStyle {
   recess: number;
   /** 丸窓にする */
   round: boolean;
-  /** 妻側 (短辺) の壁を窓なしにする。'brace' なら X 字のブレースを描く */
+  /** 妻側 (短辺) の壁を窓なしにする。'brace' なら小窓と立体の X 字ブレースを持つ */
   ends: 'same' | 'blank' | 'brace';
 }
 
@@ -142,13 +146,14 @@ export const FACADE_STYLES = {
   /** R3低層棟。天井の高い平屋で、窓は壁の下方に1列。妻面は搬入口。 */
   r3Low: {
     ...base,
-    walls: [0xbbb8ad],
+    walls: [0xc1bfb1],
+    exposedConcrete: true,
     accent: 0xb1ada2,
     floorH: 5.5,
     groundH: 0,
     bayW: 5.7,
     winW: 0.82,
-    winH: 0.29,
+    winH: 0.41,
     sill: 0.14,
     mullions: 4,
     pilaster: 0.055,
@@ -160,7 +165,24 @@ export const FACADE_STYLES = {
     ends: 'blank',
   },
   /** R3 高層棟: やや暗いグレー */
-  slabR3: { ...slab, walls: [0x9b9a9f], accent: 0x7e8187 },
+  slabR3: { ...slab, walls: [0xc1c1bd], accent: 0xa4abaa },
+  /** R3の中庭側。白い柱で区切られた窓の前に、別メッシュのルーバーが張り出す。 */
+  r3Court: {
+    ...slab,
+    walls: [0xd1d1c9],
+    accent: 0xc5c7c2,
+    frame: 0x8b9290,
+    glass: 0x9aabaa,
+    skyTint: 0.25,
+    winW: 0.8,
+    winH: 0.61,
+    sill: 0.23,
+    mullions: 2,
+    pilaster: 0.12,
+    band: 0.04,
+    louver: 0,
+    recess: 0.15,
+  },
   /** G1 棟: 濃いグレーのルーバー帯と明るい妻壁 */
   slabG1: { ...slab, walls: [0xccc8c6], accent: 0x6b7076 },
   /** G2 棟: コンクリート打放し */
@@ -191,7 +213,8 @@ export const FACADE_STYLES = {
   /** J2・J3 棟: 長辺は鋼製バルコニーとルーバー、妻面は X 字の白いブレース */
   j2j3: {
     ...slab,
-    walls: [0xb9bdb8],
+    walls: [0xd6d6d2],
+    tileStrength: 0.16,
     accent: 0x9aa0a2,
     frame: 0x55595d,
     glass: 0x7d98a4,
@@ -206,6 +229,39 @@ export const FACADE_STYLES = {
     ends: 'brace',
     parapet: 1.6,
     roof: 0x7d8082,
+  },
+  /** J2・J3棟の塔間。上下のガラスを細い横桟でつなぎ、細長い縦枠を通す。 */
+  j23Atrium: {
+    ...base,
+    frame: 0xaab9bb,
+    glass: 0x76a8bb,
+    skyTint: 0.54,
+    reflect: 0.72,
+    floorH: 4.2,
+    groundH: 0,
+    bayW: 1.36,
+    winW: 1,
+    winH: 0.97,
+    sill: 0.015,
+    mullions: 1,
+    transom: 0.27,
+    tile: [0, 0],
+    roomBays: 5,
+  },
+  /** 妻面の内側に寄る設備帯。細長い暗色の開口と金属ルーバーが各階にある。 */
+  j23Service: {
+    ...slab,
+    accent: 0x858b8c,
+    floorH: 4.2,
+    groundH: 0,
+    winW: 0.76,
+    winH: 0.21,
+    sill: 0.57,
+    bayW: 6,
+    band: 0.025,
+    mullions: 2,
+    pilaster: 0,
+    parapet: 0.5,
   },
   /** S1 棟: オフホワイトの塗装に連窓 */
   s1: {
@@ -493,10 +549,10 @@ const facadeBit: ShaderBit = {
       fDetail: 'vec4<f32>', // 方立の分割数, 無目の位置, 柱型, スラブ帯
       fTile: 'vec4<f32>', // タイル幅, タイル高, 目地の濃さ, 馬踏み
       fRoom: 'vec4<f32>', // 部屋のスパン数, 奥行き, 夜に灯りがつく割合, 夜の度合い
-      fFrame: 'vec4<f32>', // サッシの色
+      fFrame: 'vec4<f32>', // サッシの色, 打放しコンクリート
       fGlass: 'vec4<f32>', // ガラスの色, 映り込み
       fAccent: 'vec4<f32>', // 柱型・帯の色, 外壁の粗さ
-      fExtra: 'vec4<f32>', // ルーバーの強さ, 窓の引っ込み, 丸窓
+      fExtra: 'vec4<f32>', // ルーバーの強さ, 窓の引っ込み, 丸窓, ガラスの空色
     },
   },
   gl: {
@@ -570,19 +626,12 @@ const facadeBit: ShaderBit = {
     float slabEdge = (1.0 - smoothstep(0.10, 0.10 + aa, abs(fy - wr.z) * fH)) * fits * (1.0 - plain) * step(0.001, lv);
     col = mix(col, wallCol * 1.06, slabEdge);
 
-    // 妻面の X 字ブレース (4 層ごとに 1 組) と小さな四角窓
-    float braceBase = gH * 0.5; // 2階玄関の高さから立ち上がる
-    float cellH = fH0 * 4.0;
-    float by = fract(max(uv.y - braceBase, 0.0) / cellH);
-    float bxn = uv.x;
-    float diag = min(abs(bxn - by), abs(bxn + by - 1.0)) * min(bayW, cellH) * 0.72;
-    float braceAmt = (1.0 - smoothstep(0.42 - aa, 0.42 + aa, diag)) * braced * step(braceBase, uv.y) * step(uv.y, wallH - material.fDims.w);
-    float sqx = abs(uv.x - 0.5) * bayW; // 妻面中央に縦に並ぶ小窓
+    // J2・J3妻面の鉄骨の奥にある小窓。
+    float sqx = abs(uv.x - 0.5) * bayW;
     float sqy = abs(fy - 0.55) * fH;
     float dSq = min(0.73 - sqx, 0.48 - sqy);
-    float sqWin = smoothstep(-aa, aa, dSq) * braced * fits * (1.0 - braceAmt);
+    float sqWin = smoothstep(-aa, aa, dSq) * braced * fits;
     float sqFrame = (1.0 - smoothstep(0.05 - aa, 0.05 + aa, min(dSq, sqx))) * sqWin;
-    col = mix(col, vec3(0.86, 0.86, 0.85), braceAmt);
 
     // タイル目地 (遠くでは消してモアレを防ぐ)
     vec2 tc = vec2(uv.x * bayW, uv.y) / max(material.fTile.xy, vec2(0.01));
@@ -600,6 +649,13 @@ const facadeBit: ShaderBit = {
     float cloud = cwNoise(vec2(uv.x * bayW, uv.y) * 0.31 + seed * 11.0);
     float topStain = smoothstep(wallH - 3.0, wallH, uv.y);
     col *= 1.0 - 0.10 * streak * (0.35 + 0.65 * topStain) - 0.07 * cloud;
+    if (material.fFrame.a > 0.5) {
+      vec2 m = vec2(uv.x * bayW, uv.y);
+      float runoff = cwNoise(vec2(m.x * 2.7 + seed, m.y * 0.27)) * cwNoise(vec2(m.x * 0.48, seed));
+      col *= 1.0 - runoff * (0.30 + 0.65 * topStain);
+      vec2 tie = (fract(m / vec2(0.9, 0.9)) - 0.5) * 0.9;
+      col *= 1.0 - 0.38 * (1.0 - smoothstep(0.018, 0.032 + aa, length(tie))) * (1.0 - smoothstep(0.02, 0.1, aa));
+    }
     col *= mix(0.74, 1.0, smoothstep(0.0, 0.45, uv.y));
     // 基礎 (地盤より下に見えている部分)
     col = mix(col, vec3(0.20, 0.195, 0.185) * (0.85 + 0.3 * cloud), step(uv.y, 0.0));
@@ -653,6 +709,7 @@ const facadeBit: ShaderBit = {
 
     float reflectK = material.fGlass.a;
     vec3 glassCol = interior * material.fGlass.rgb * (1.0 - reflectK * 0.55);
+    glassCol += material.fExtra.w * material.fGlass.rgb * (0.5 + 0.5 * clamp(ray.y, 0.0, 1.0)) * (1.0 - 0.9 * night);
     // 窓の上と脇にできる、壁の厚みの影
     float recess = smoothstep(0.0, 0.14, dWin + (1.0 - wy) * 0.1);
     glassCol *= mix(0.55, 1.0, recess);
@@ -662,6 +719,7 @@ const facadeBit: ShaderBit = {
     frameAmt = max(frameAmt, sqFrame);
     float glassAmt = max(win * (1.0 - frameAmt), sqWin * (1.0 - sqFrame));
     col = mix(col, material.fFrame.rgb, frameAmt);
+    col = mix(col, vec3(0.52, 0.56, 0.57), sqFrame);
     albedo = mix(col, glassCol, glassAmt);
     roughness = mix(material.fAccent.a, 0.07, glassAmt);
     roughness = mix(roughness, 0.42, frameAmt);
@@ -694,10 +752,10 @@ export function createFacadeMaterial(style: FacadeStyle): Material3D {
   data.fDetail = [style.mullions, style.transom, style.pilaster, style.band];
   data.fTile = [style.tile[0], style.tile[1], style.tileStrength, style.tileBond ? 1 : 0];
   data.fRoom = [style.roomBays, style.roomDepth, 0.3, 0];
-  data.fFrame = [...linearRgb(style.frame), 1];
+  data.fFrame = [...linearRgb(style.frame), style.exposedConcrete ? 1 : 0];
   data.fGlass = [...linearRgb(style.glass), style.reflect];
   data.fAccent = [...linearRgb(style.accent), style.roughness];
-  data.fExtra = [style.louver, style.recess, style.round ? 1 : 0, 0];
+  data.fExtra = [style.louver, style.recess, style.round ? 1 : 0, style.skyTint ?? 0];
   return material;
 }
 

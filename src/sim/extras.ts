@@ -358,6 +358,12 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
       k: 'asphalt',
       r: [-77.3, -17.4, -88.08, -8.9, -43.96, 43.51, -47.2, 46.2, -93.9, -9.3, -79.9, -20.5],
     });
+    // 写真の玄関1と低層棟1階が面する中庭。建物際で標高メッシュが地下階へ落ち込む。
+    const court = [
+      -79.1, -22.8, -70.5, -26.3, -64, -17.5, -44.88, 4.47, -34.72, -4.68, -13.8, 17.9, -19.22, 19.58, -33.41, 31.32, -75.42, -18.95,
+    ];
+    hf.flatten(court, lowWing.b, 5);
+    json.areas.push({ k: 'asphalt', r: court });
   }
 
   const along = (d: number): [number, number] => [JUNCTION.x + G2_AXIS.x * d, JUNCTION.z + G2_AXIS.z * d];

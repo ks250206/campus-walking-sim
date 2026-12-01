@@ -1077,6 +1077,24 @@ function addBuildingSigns(
     const code = b.n.replace(/(高層棟|本棟|棟)$/, '');
     if (!/^[A-Z]/.test(code) || seen.has(code)) continue;
     seen.add(code);
+    if (b.n === 'R3本棟') {
+      // 中庭の写真では左端の塔屋に白い「R3」の切り文字が載る。
+      const uv = signs.add(180, 104, (ctx, w, h) => {
+        ctx.fillStyle = '#bcbcb7';
+        ctx.fillRect(0, 0, w, h);
+        ctx.font = 'bold 82px Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#777a78';
+        ctx.fillText('R3', w / 2 + 2, h / 2 + 3);
+        ctx.fillStyle = '#f6f6f0';
+        ctx.fillText('R3', w / 2, h / 2);
+      });
+      // PLATEAU中庭側北隅から壁沿いに1.4 m。銘板は塔屋の表面に沿わせる。
+      const tx = -23.58 / Math.hypot(23.58, 19.51);
+      const tz = 19.51 / Math.hypot(23.58, 19.51);
+      addSignQuad(signMesh, -19.22 + tx * 1.4 - tz * 0.35, b.t - 0.13, 19.58 + tz * 1.4 + tx * 0.35, 2.55, 1.45, -tz, tx, uv);
+    }
     let cx = 0;
     let cz = 0;
     for (let i = 0; i < b.r.length; i += 2) {

@@ -9,7 +9,8 @@ import { FACADE_STYLES, createFacadeMaterial } from './facade';
 import type { FacadeStyle, FacadeStyleId } from './facade';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon, signedDistanceToPolygon } from './heightfield';
-import { doorNormal, glassMidpoint } from './j23Approach';
+import { doorNormal, entrancePoint, glassMidpoint } from './j23Approach';
+import { FacadeEdge, addR3CourtyardFront, addTowerBraces, addWorkshopFront, addWorkshopRoof } from './landmarkFacades';
 import { MeshBuilder, linearRgb } from './meshBuilder';
 import { hash2, mulberry32 } from './rng';
 import { surfaceBit } from './shaderBits';
@@ -112,6 +113,7 @@ export function buildBuildings(
   };
   const roofs = new MeshBuilder({ uvs: true, colors: true });
 
+  const rearGlass = entrancePoint(-14.35, 0.66);
   for (const b of data.json.buildings) {
     const ring = asOuter(b.r);
     const holes = (b.h ?? []).map(asHole);
@@ -187,7 +189,9 @@ export function buildBuildings(
           // 二棟一体の外接矩形は塔単体と長短が逆になる。各塔の長手は玄関の法線方向。
           const across =
             styleId === 'j2j3' ? Math.abs(tx * doorNormal[0] + tz * doorNormal[1]) < 0.5 : Math.abs(tx * obb.ax + tz * obb.az) < 0.5;
-          const glazed = styleId === 'j2j3' && Math.hypot((x0 + x1) / 2 - glassMidpoint[0], (z0 + z1) / 2 - glassMidpoint[1]) < 0.1;
+          const midX = (x0 + x1) / 2;
+          const midZ = (z0 + z1) / 2;
+          const glazed = styleId === 'j2j3' && [glassMidpoint, rearGlass].some(([x, z]) => Math.hypot(midX - x, midZ - z) < 0.2);
           const isEnd = !glazed && style.ends !== 'same' && across && len > 5 && r === part.ring && !cut;
           if (styleId === 'r3Low' && isEnd && nx < 0 && nz < 0) {
             // 道路に近い北西妻面の鋼製引き戸。
@@ -196,19 +200,49 @@ export function buildBuildings(
             addLoadingDoor(roofs, x, hf.heightAt(x, z), z, tx, tz);
           }
           const plain = len < 1.1 || isEnd || cut;
-          const flag = isEnd && style.ends === 'brace' && len > 12 ? 2 : plain ? 1 : 0;
-          // 二棟間の吹き抜けは細い方立のあるカーテンウォール。
-          const face = glazed ? wallBuilder('h1') : mb;
-          if (glazed) face.color(0.76, 0.8, 0.81, 1);
-          const bays = plain ? 1 : Math.max(1, Math.round(len / (glazed ? FACADE_STYLES.h1.bayW : style.bayW)));
-          face.setData(len / bays, seed, (wallTop - b.b) * vScale, flag);
-          const v0 = (from - b.b) * vScale;
-          const v1 = (wallTop - b.b) * vScale;
-          const a = face.vertex(x0, from, z0, nx, 0, nz, 0, v0);
-          const bb = face.vertex(x1, from, z1, nx, 0, nz, bays, v0);
-          const c = face.vertex(x1, wallTop, z1, nx, 0, nz, bays, v1);
-          const d = face.vertex(x0, wallTop, z0, nx, 0, nz, 0, v1);
-          face.quad(a, bb, c, d);
+          const flag = isEnd && style.ends === 'brace' && len > 10 ? 2 : plain ? 1 : 0;
+          const edge = new FacadeEdge(x0, z0, tx, tz, len);
+          const courtyard = styleId === 'slabR3' && nx < -0.5 && nz < -0.5 && len > 25;
+          const face = glazed ? wallBuilder('j23Atrium') : courtyard ? wallBuilder('r3Court') : mb;
+          if (glazed) face.color(0.58, 0.66, 0.68, 1);
+          if (courtyard) face.color(...linearRgb(FACADE_STYLES.r3Court.walls[0]));
+          const bays = plain ? 1 : Math.max(1, Math.round(len / (glazed ? FACADE_STYLES.j23Atrium.bayW : style.bayW)));
+          // 中庭からは玄関1が地上1階に見え、反対の斜面には地階が露出する。
+          const baseY = courtyard ? hf.heightAt(...edge.at(len * 0.49, 0.85)) : b.b;
+          const scale = courtyard ? (vScale * height) / (wallTop - baseY) : vScale;
+          const v0 = (from - baseY) * scale;
+          const v1 = (wallTop - baseY) * scale;
+          face.setData(len / bays, seed, v1, flag);
+          edge.panel(face, 0, len, 0, from, wallTop, bays, v0, v1);
+          if (flag === 2) {
+            const front = nx * doorNormal[0] + nz * doorNormal[1] > 0;
+            const side = (midX - glassMidpoint[0]) * doorNormal[1] - (midZ - glassMidpoint[1]) * doorNormal[0];
+            const base = front ? b.b + 5.2 : b.b + 0.45;
+            addTowerBraces(roofs, edge, base, wallTop);
+            // 坂から見て左の塔と背面の二つの塔は、ガラスの吹抜けに近い側が設備帯になる。
+            if (!front || side < 0) {
+              const [x, z] = front ? glassMidpoint : rearGlass;
+              const innerLeft = Math.hypot(x0 - x, z0 - z) < Math.hypot(x1 - x, z1 - z);
+              const width = len * 0.4;
+              const left = innerLeft ? 0 : len - width;
+              const vent = wallBuilder('j23Service');
+              vent.color(...linearRgb(0x939799));
+              vent.setData(width, seed, v1, 0);
+              edge.panel(vent, left, left + width, 0.09, base, wallTop, 1, (base - b.b) * vScale, v1);
+              edge.box(roofs, innerLeft ? 0.17 : len - 0.17, 0.21, base, 0.32, wallTop - base, 0.34, 0x878e91);
+            }
+          } else if (glazed) {
+            for (let i = 0; i <= bays; i++) edge.box(roofs, (i * len) / bays, 0.1, b.b, 0.085, height, 0.24, 0xb5c2c5);
+          } else if (styleId === 'j2j3' && !across && len > 10) {
+            // 長辺の外側に立つ柱列。写真で塔の輪郭に見える奥行きを出す。
+            const columns = Math.round(len / 4.1);
+            for (let i = 0; i < columns; i++)
+              edge.box(roofs, ((i + 0.5) * len) / columns, 0.23, b.b + 0.4, 0.38, height - 0.4, 0.55, 0x9da4a6);
+          } else if (styleId === 'r3Low' && !across && len > 50) {
+            addWorkshopFront(roofs, edge, b.b, wallTop, bays, hf, collision);
+          } else if (courtyard) {
+            addR3CourtyardFront(roofs, edge, baseY, wallTop, style.groundH / scale, style.floorH / scale);
+          }
         }
       }
     };
@@ -395,6 +429,10 @@ function addFlatRoof(
     }
   }
 
+  if (b.n === 'R3低層棟') {
+    addWorkshopRoof(roofs, roofY);
+    return;
+  }
   // 屋上の設備 (空調機・塔屋)。大きな建物ほど多い
   if (area < 220 || !(b.c || area > 500)) return;
   const rot = Math.atan2(-obb.az, obb.ax);
