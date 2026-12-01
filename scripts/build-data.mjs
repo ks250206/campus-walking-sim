@@ -27,6 +27,7 @@ import {
   toLatLon,
   toWorld,
 } from './lib/geo.mjs';
+import { applyBuildingAppearance } from './lib/building-appearance.mjs';
 import { assembleRings, parseOsm } from './lib/osm.mjs';
 import { parsePlateauBuildings } from './lib/plateau.mjs';
 import { loadElevation, loadPhoto } from './lib/tiles.mjs';
@@ -691,7 +692,7 @@ const campus = {
   terrain: { file: 'terrain.bin', x0: T.x0, z0: T.z0, step: STEP, nx: T.nx, nz: T.nz, hMin: y(hMin), unit: 0.01 },
   far: { file: 'far.bin', radius: FAR_RADIUS, step: FAR_STEP, n: fn, hMin: y(farMin), unit: 0.01 },
   campusBoundary: campusRings.map((r) => flat(r)),
-  buildings: outBuildings,
+  buildings: applyBuildingAppearance(outBuildings, photo),
   roads,
   areas,
   barriers,

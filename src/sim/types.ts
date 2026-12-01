@@ -20,6 +20,8 @@ export interface BuildingData {
   g: [number, number];
   /** 名前 (OSM) */
   n?: string;
+  /** 地理院の航空写真から抽出した屋根の代表色 (sRGB) */
+  roofColor?: number;
   /** キャンパス内の建物 */
   c?: 1;
   /** 地上階数 */

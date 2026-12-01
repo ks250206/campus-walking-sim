@@ -14,22 +14,30 @@ const CAMPUS_STYLES: [RegExp, FacadeStyleId][] = [
   [/^G2/, 'slabG2'],
   [/^G3/, 'g3'],
   [/^G5/, 'g5'],
-  [/^G4-A/, 'whiteBox'],
-  [/^G4/, 'concrete'],
-  [/^B1・B2-A/, 'greyTile'],
-  [/^B1・B2-[BC]/, 'greyTile'],
+  [/^G4-A/, 'g4Store'],
+  [/^G4/, 'g4Hall'],
+  [/^B1・B2-A/, 'bAnnexA'],
+  [/^B1・B2-B/, 'greyTile'],
+  [/^B1・B2-C/, 'bAnnexC'],
   [/^B[12]/, 'slabB'],
   [/^R3低層棟$/, 'r3Low'],
-  [/^R3-/, 'concrete'],
+  [/^R3-[AB]/, 'r3Hall'],
+  [/^R3-C/, 'r3C'],
+  [/^R3-D/, 'r3D'],
   [/^R3/, 'slabR3'],
   [/^R[12]高層/, 'slabR'],
-  [/^R[12]-/, 'concrete'],
+  [/^R1-A/, 'r1Annex'],
+  [/^R1-B/, 'r1Store'],
+  [/^R2-D/, 'r2D'],
+  [/^R2-[ABC]/, 'r2Annex'],
   [/^S1/, 's1'],
   [/^S2/, 's2'],
   [/^S3/, 's3'],
   [/^S8/, 's8'],
-  [/^S6/, 'concrete'],
-  [/^S[457]/, 'whiteBox'],
+  [/^S4/, 's4Panel'],
+  [/^S5/, 's5Lab'],
+  [/^S6/, 's6Lab'],
+  [/^S7/, 's7Lab'],
   [/守衛所/, 'hut'],
 ];
 
@@ -51,8 +59,8 @@ const CAMPUS_INFO: [RegExp, number, string?][] = [
   [/^B1・B2-A/, 5],
   [/^B1・B2-B/, 3],
   [/^B1・B2-C/, 4],
-  // B1 棟 (9 階) と B2 棟 (11 階) は各階でつながった 1 つの外形になっている
-  [/^B[12]/, 11, 'ものつくりセンター'],
+  [/^B1高層/, 9, 'ものつくりセンター'],
+  [/^B2高層/, 11, 'ものつくりセンター'],
   [/^R1-A/, 3],
   [/^R1-B/, 1],
   [/^R1/, 9],
@@ -76,9 +84,13 @@ function campusInfo(name: string | undefined): [RegExp, number, string?] | undef
 
 /** その棟 (の、高さ height の部分) の地上階数。資料に無ければ undefined */
 export function officialFloors(b: BuildingData, height: number): number | undefined {
-  if (!b.c) return undefined;
-  const info = campusInfo(b.n);
-  if (!info) return undefined;
+  const info = b.c ? campusInfo(b.n) : undefined;
+  if (!info) {
+    // PLATEAU・OSMの階数。PLATEAUの未設定値9999は実際の棟高に収まらない。
+    const floors = b.lv;
+    if (floors && Number.isInteger(floors) && floors > 0 && height / floors >= 1.9 && height / floors <= 9) return floors;
+    return undefined;
+  }
   // 同じ棟名で登録されている低い付属部分は、棟全体の階数ではなく高さから決める
   return height / info[1] < 2.9 ? Math.max(1, Math.round(height / 4)) : info[1];
 }
@@ -113,7 +125,8 @@ export function buildingStyleFor(b: BuildingData, area: number, height: number):
     return 'lab';
   }
   if (b.u === 'train_station') return 'commercial';
-  if (b.u === 'roof') return 'warehouse';
+  if (b.u === 'roof' || b.u === 'industrial') return 'warehouse';
+  if (b.u === 'house') return 'house';
   if (b.u === 'apartments' || (height >= 10.5 && area > 140)) return 'apartment';
   if (area > 650 && height < 15) return 'warehouse';
   if (area > 260 || height >= 10.5) return 'commercial';

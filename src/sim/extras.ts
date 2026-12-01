@@ -55,6 +55,8 @@ export interface StairSpec {
   landing: number;
   handrails?: boolean | 'sides';
   treadColor?: number;
+  /** 建物外壁に架かる鉄骨階段。階下の地形を残す。 */
+  elevated?: boolean;
 }
 
 /** 地形とは別に歩ける面 (トンネルの床、階段の斜面) */
@@ -315,7 +317,7 @@ function shapeStairFlights(stairs: StairSpec[], hf: Heightfield, strips: WalkStr
       strips.push({ ax: x0, az: z0, bx: x1, bz: z1, ay: y, by: y, halfWidth: half });
     };
     // 踊り場の前後は、左右の端も含めて元の地面へなじませる。
-    hf.flatten(rectAround(...point(-landing - 1), ax, az, width + 1), ay - 0.035, 2);
+    if (!st.elevated) hf.flatten(rectAround(...point(-landing - 1), ax, az, width + 1), ay - 0.035, 2);
     hf.flatten(rectAround(bx, bz, ...point(len + landing + 1), width + 1), by - 0.035, 2);
     strip(-landing, 0, ay);
     for (let i = 0; i < steps; i++) strip((len * i) / steps, (len * (i + 1)) / steps, ay + ((by - ay) * (i + 1)) / steps);
@@ -323,6 +325,7 @@ function shapeStairFlights(stairs: StairSpec[], hf: Heightfield, strips: WalkStr
   }
   // 隣の踊り場を均したときに踏面が埋まらないよう、すべての踊り場を作ってから掘り込む。
   for (const st of stairs) {
+    if (st.elevated) continue;
     const len = Math.hypot(st.bx - st.ax, st.bz - st.az);
     const overhang = 0.6 / len;
     const dx = (st.bx - st.ax) * overhang;
@@ -449,8 +452,30 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
 
   const strips: WalkStrip[] = [];
   const stationStairs = stationFlights(json, hf);
-  const terrainStairs = [addOkabePlaza(json, hf), ...stationStairs];
-  shapeStairFlights(terrainStairs, hf, strips);
+  const exteriorStairs = [addOkabePlaza(json, hf), ...stationStairs];
+  const annex = json.buildings.find((b) => b.n === 'R2-D棟');
+  if (annex) {
+    // 公式の2階平面図と玄関2の写真。R2-A棟側の長辺に沿って登る。
+    const ax = -41.01,
+      az = -65.0,
+      bx = -46.13,
+      bz = -60.69;
+    exteriorStairs.push({
+      ax,
+      az,
+      ay: annex.b + (annex.t - annex.b) / 2,
+      bx,
+      bz,
+      by: hf.heightAt(bx, bz) + 0.035,
+      width: 1.38,
+      steps: 22,
+      landing: 1.32,
+      handrails: 'sides',
+      treadColor: 0x919799,
+      elevated: true,
+    });
+  }
+  shapeStairFlights(exteriorStairs, hf, strips);
   const woodDeck = buildWoodDeck(json, hf);
 
   const ceilingTop = Math.max(TUNNEL_W.y, TUNNEL_E.y) + TUNNEL_HEIGHT + 0.35;
@@ -514,7 +539,7 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
       },
     ],
     stairs: [
-      ...terrainStairs,
+      ...exteriorStairs,
       { ax: topX, az: topZ, ay: stairTopY, bx: bottomX, bz: bottomZ, by: G2_FLOOR, width: 3.6, steps: 36, landing: LANDING },
     ],
     strips,
