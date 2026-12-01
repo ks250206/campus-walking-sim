@@ -2,6 +2,7 @@ import { addGatePaths, campusGates, type CampusGate } from './campusGates';
 import { okabeBeds, okabeHedge } from './gateApproach';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon } from './heightfield';
+import { plantWalk } from './suzukakeWalk';
 import { addJ23Approach } from './j23Approach';
 import type { CampusJson, RoadData } from './types';
 
@@ -310,6 +311,48 @@ function stationFlights(json: CampusJson, hf: Heightfield): StairSpec[] {
   return stairs;
 }
 
+// G1南西の妻面から西の構内道路へ上る直線。空中写真で両端を、DEMで約13mの高低差を照合。
+function g1BackStairs(json: CampusJson, hf: Heightfield): StairSpec[] {
+  if (!json.buildings.some((b) => b.n === 'G1高層棟')) return [];
+  const topX = -76.8,
+    footX = -39.9,
+    topZ = 123.25,
+    footZ = 124.0;
+  const topY = hf.heightAt(topX - 1, topZ),
+    footY = hf.heightAt(footX + 1, footZ);
+  const landing = 0.8,
+    flights = 4,
+    span = footX - topX;
+  const run = (span - 2 * landing * (flights - 1)) / flights;
+  const at = (x: number) => topZ + ((x - topX) * (footZ - topZ)) / span;
+  const stairs: StairSpec[] = [];
+  for (let i = 0; i < flights; i++) {
+    const ax = topX + i * (run + 2 * landing),
+      bx = ax + run;
+    const ay = topY + ((footY - topY) * i) / flights,
+      by = topY + ((footY - topY) * (i + 1)) / flights;
+    stairs.push({
+      ax,
+      az: at(ax),
+      bx,
+      bz: at(bx),
+      ay,
+      by,
+      width: 2.75,
+      landing,
+      steps: Math.round((ay - by) / 0.155),
+      handrails: 'sides',
+      treadColor: 0xaaa69a,
+    });
+  }
+  json.roads.push(
+    { k: 'steps', n: 'G1棟裏階段', c: 1, w: 2.75, p: [topX, topZ, footX, footZ] },
+    { k: 'footway', c: 1, w: 2.6, noLamps: true, p: [-86.2, 124, topX, topZ] },
+    { k: 'footway', c: 1, w: 2.6, noLamps: true, p: [footX, footZ, -32.9, 130.2, -24.5, 132, -16.84, 129.73] },
+  );
+  return stairs;
+}
+
 function shapeStairFlights(stairs: StairSpec[], hf: Heightfield, strips: WalkStrip[]): void {
   for (const st of stairs) {
     const { ax, az, ay, bx, bz, by, width, steps, landing } = st;
@@ -469,7 +512,8 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
 
   const strips: WalkStrip[] = [];
   const stationStairs = stationFlights(json, hf);
-  const exteriorStairs = [addOkabePlaza(json, hf), ...stationStairs];
+  const backStairs = g1BackStairs(json, hf);
+  const exteriorStairs = [addOkabePlaza(json, hf), ...stationStairs, ...backStairs];
   const annex = json.buildings.find((b) => b.n === 'R2-D棟');
   if (annex) {
     // 公式の2階平面図と玄関2の写真。R2-A棟側の長辺に沿って登る。
@@ -513,6 +557,7 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
   }
   shapeStairFlights(exteriorStairs, hf, strips);
   const woodDeck = buildWoodDeck(json, hf);
+  plantWalk(json);
 
   const ceilingTop = Math.max(TUNNEL_W.y, TUNNEL_E.y) + TUNNEL_HEIGHT + 0.35;
   hf.shapeCorridor({
@@ -581,6 +626,7 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
     strips,
     clearings: [
       ...j23Clearings,
+      ...backStairs.map((s) => ({ p: [s.ax, s.az, s.bx, s.bz], radius: 2.4 })),
       ...gateClearings,
       ...stationStairs.map((s) => ({ p: [s.ax, s.az, s.bx, s.bz], radius: s.width / 2 + 0.65 })),
       { p: [TUNNEL_W.x - tx * 6, TUNNEL_W.z - tz * 6, TUNNEL_W.x, TUNNEL_W.z], radius: 3.2 },

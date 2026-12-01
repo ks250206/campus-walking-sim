@@ -88,7 +88,7 @@ export function paintGround(json: CampusJson, rect: PaintRect, maskSize: number)
       ctx.fill('evenodd');
     }
     for (const r of roads) {
-      if (!VEHICLE.has(r.k) && !(r.k === 'footway' && r.sf === 'asphalt')) continue;
+      if (r.sf === 'paving_stones' || (!VEHICLE.has(r.k) && !(r.k === 'footway' && r.sf === 'asphalt'))) continue;
       ctx.lineWidth = r.w;
       tracePolyline(ctx, r.p);
       ctx.stroke();
@@ -108,7 +108,7 @@ export function paintGround(json: CampusJson, rect: PaintRect, maskSize: number)
         tracePolyline(ctx, r.p);
         ctx.stroke();
       }
-      if (!PAVED_WALK.has(r.k)) continue;
+      if (!PAVED_WALK.has(r.k) && r.sf !== 'paving_stones') continue;
       ctx.lineWidth = r.w;
       tracePolyline(ctx, r.p);
       ctx.stroke();

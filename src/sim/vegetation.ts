@@ -4,7 +4,8 @@ import { CanvasSource, Rectangle, Texture } from 'pixi.js';
 import { gateOffset } from './campusGates';
 import type { CollisionWorld } from './collision';
 import type { CampusExtras } from './extras';
-import { approachPoint, entranceHedge, gatePoint, okabeHedge } from './gateApproach';
+import { avenueWall } from './suzukakeWalk';
+import { approachPoint, entranceHedge, gatePoint, underpassWalk, okabeHedge } from './gateApproach';
 import type { Heightfield } from './heightfield';
 import { signedDistanceToPolygon } from './heightfield';
 import { rampPoint, woodlandPath } from './j23Approach';
@@ -221,6 +222,8 @@ const foliageBit: ShaderBit = {
     if (facing < 0.24 && vColor.a < 0.5) discard;
     float n = cwNoise(vPosition.xz * 0.6 + vPosition.y * 0.3);
     albedo *= 0.86 + 0.28 * n;
+    // 色づいた樹冠も同じ葉脈と透過形状を使う。
+    if (vColor.a > 0.34 && vColor.a < 0.42) albedo = albedo.g * vec3(1.72, 0.83, 0.15);
     alpha /= max(vColor.a, 0.001);
     roughness = 0.8;
   }
@@ -502,6 +505,27 @@ export function buildVegetation(data: CampusData, hf: Heightfield, collision: Co
   }
   const gateRand = mulberry32(612);
   addClippedHedge(entranceHedge, 2.32, 0.87, true);
+  // 高架をくぐる間も左の生垣が続く。右は擁壁の笠木越しに見える葉。
+  const verge = underpassWalk.slice(0, 4).map(([x, z], i) => {
+    const [bx, bz] = underpassWalk[i + 1],
+      dx = bx - x,
+      dz = bz - z,
+      len = Math.hypot(dx, dz);
+    return [x + (dz * 3.05) / len, z - (dx * 3.05) / len] as [number, number];
+  });
+  verge[0] = entranceHedge[2];
+  addClippedHedge(verge, 1.52, 0.71, true);
+  for (let i = 1; i <= 3; i++) {
+    const [ax, az] = underpassWalk[i - 1],
+      [bx, bz] = underpassWalk[i],
+      len = Math.hypot(bx - ax, bz - az);
+    for (let d = 0.7; d < len; d += 1.35) {
+      const off = 3.28 + gateRand() * 0.45,
+        x = ax + ((bx - ax) * d - (bz - az) * off) / len,
+        z = az + ((bz - az) * d + (bx - ax) * off) / len;
+      hedgeClump(x, hf.surfaceAt(x, z) + 0.44, z, 1.05 + gateRand() * 0.42, gateRand, true);
+    }
+  }
   // 袖壁の上に見える法面の樹木。
   for (const [along, right, height] of [
     [7.5, 9, 3.9],
@@ -513,6 +537,16 @@ export function buildVegetation(data: CampusData, hf: Heightfield, collision: Co
     const y = hf.surfaceAt(x, z);
     addDetailedTree(builderFor(near, x, z), { x, z, height, type: 0 }, y, gateRand);
     collision.addCircle(x, z, 0.2, y + height * 0.4);
+  }
+  for (let i = 1; i < avenueWall.length; i++) {
+    const [ax, az] = avenueWall[i - 1],
+      [bx, bz] = avenueWall[i],
+      len = Math.hypot(bx - ax, bz - az);
+    for (let d = 0.5; d < len; d += 1.55 + gateRand() * 1.1) {
+      const x = ax + ((bx - ax) * d - (bz - az) * 0.8) / len,
+        z = az + ((bz - az) * d + (bx - ax) * 0.8) / len;
+      hedgeClump(x, hf.surfaceAt(x, z) + 0.48, z, 1.18 + gateRand() * 0.7, gateRand, true);
+    }
   }
   const hedgeRand = mulberry32(714);
   addClippedHedge(okabeHedge, 1.26, 0.79, false);
@@ -711,7 +745,7 @@ function addDetailedTree(mb: MeshBuilder, t: TreeSpec, y: number, rand: () => nu
     const bz = -ny * ax;
     // 下・内側の葉は暗く
     const shade = (0.62 + 0.38 * Math.max(0, up * 0.7 + 0.3)) * (0.86 + rand() * 0.28);
-    mb.color(tr * shade, tg * shade, tb * shade, 0.25);
+    mb.color(tr * shade, tg * shade, tb * shade, t.type === 3 ? 0.38 : 0.25);
     mb.setData(0.03 + (py - y) * 0.006, phase + i * 0.7, 0, 0);
     addCard(mb, px, py, pz, ax * size, 0, az * size, bx * size, by * size, bz * size, t.x, cy - crownH * 0.2, t.z, i % 2, rand() < 0.5);
   }
