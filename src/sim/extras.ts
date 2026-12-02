@@ -1,6 +1,7 @@
 import { addGatePaths, campusGates, type CampusGate } from './campusGates';
 import { prepareGrounds, prepareHallTerrace, type Grounds } from './campusGrounds';
 import { prepareLabBlocks, type LabBlocks } from './labBlocks';
+import { prepareOverpass, type OverpassSite } from './overpassSite';
 import { okabeBeds, okabeHedge } from './gateApproach';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon } from './heightfield';
@@ -105,6 +106,8 @@ export interface CampusExtras {
   grounds: Grounds;
   /** R3 高層棟・J1 棟のまわりの外構 */
   labBlocks: LabBlocks;
+  /** 国道 246 号の桁橋のたもとと、橋の手前の駐車場 */
+  overpass: OverpassSite;
   /** 歩道と一段低い階段との間の擁壁 */
   retainingWalls: RetainingWall[];
   gates: CampusGate[];
@@ -568,6 +571,8 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
   // G 地区の中庭とグラウンド (グラウンドから駐車場へ下りる階段を含む)
   const grounds = prepareGrounds(json, hf);
   exteriorStairs.push(...grounds.stairs);
+  // 国道 246 号の桁橋: たもとの路面を道路の高さにそろえ、橋の手前を駐車場にする
+  const overpass = prepareOverpass(json, hf);
   // R3 高層棟・J1 棟のまわり (H2 棟わきの階段の上端は、ここでならした小道の高さに合わせる)
   const labBlocks = prepareLabBlocks(json, hf);
   exteriorStairs.push(...labBlocks.stairs);
@@ -651,6 +656,7 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
     retainingWalls: side.walls,
     grounds,
     labBlocks,
+    overpass,
     clearings: [
       ...side.clearings,
       ...labBlocks.clearings,

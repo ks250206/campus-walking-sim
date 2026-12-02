@@ -607,15 +607,9 @@ function addUnderpassWalk(kit: SceneryKit, tex: Textures): void {
     addDiscSign(kit, x - gateForward.x * 0.05, y + 2.72, z - gateForward.z * 0.05, 0.3, -gateForward.x, -gateForward.z, tex.pedBike);
   }
 
-  // 高架の手前、生垣の奥: 濃い色の幕を張った屋根と、細い柱 2 本
+  // 高架の手前、生垣の奥の細い柱 2 本。動画で生垣ごしに見える暗い帯と白い屋根は、駐車場に
+  // 停まっている観光バス (overpassSite.ts)
   const rot = Math.atan2(-gateForward.z, gateForward.x);
-  const [tx, tz] = gatePoint(16.8, -8.1);
-  const ty = hf.heightAt(tx, tz);
-  setHex(mb, 0x2b2d30);
-  mb.box(tx, ty, tz, 8.2, 2.25, 4.4, rot);
-  setHex(mb, 0xc9cac6);
-  mb.box(tx, ty + 2.25, tz, 8.5, 0.5, 4.7, rot, true, true);
-  collision.addCircle(tx, tz, 3.2);
   for (const [along, right, h] of [
     [22.6, -3.75, 5.6],
     [23.9, -4.4, 4.7],

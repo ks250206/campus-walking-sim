@@ -17,6 +17,7 @@ import { nearestOnRoute } from './routeFrame';
 import { addRouteScenery } from './routeScenery';
 import { g1Tree } from './suzukakeWalk';
 import { addLabBlocks } from './labBlocks';
+import { addOverpassSite } from './overpassSite';
 import { parkedCars } from './parking';
 import { hash2, mulberry32 } from './rng';
 import { deckBit, surfaceBit } from './shaderBits';
@@ -123,6 +124,7 @@ export function buildProps(data: CampusData, hf: Heightfield, collision: Collisi
   };
   const placed = addGrounds({ mb, lamps, hf, collision, car }, extras.grounds);
   placed.meshes.push(...addLabBlocks({ mb, hf, collision, signMesh, signs, car }, extras.labBlocks));
+  addOverpassSite({ mb, hf, collision, signMesh, signs, car }, extras.overpass);
   addJ23Entrance(mb, signMesh, signs, hf, collision);
   addJ23RearEntrance(mb, hf, collision);
   addBuildingSigns(mb, signMesh, signs, json, hf, campusRoads, collision);
