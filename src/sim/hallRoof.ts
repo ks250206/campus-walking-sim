@@ -18,7 +18,7 @@ const CZ = 21.25;
 const RADIUS = 15.15;
 /** 3 階の円筒の半径と、軒先の半径 */
 const UPPER_RADIUS = 11.3;
-const EAVE_RADIUS = 12.6;
+const EAVE_RADIUS = 13.3;
 /** 地盤面からテラスの床までの高さ */
 const TERRACE = 8.05;
 /** H2 棟へのブリッジが外形から突き出る「腕」の先端 (H2 棟側の 2 点) */
@@ -40,6 +40,9 @@ const isMain = (b: BuildingData): boolean => b.n === 'H1棟' && b.r.length / 2 >
 
 /** 建物を作る前に、H1 棟の外形を「2 階までの円筒」「3 階の円筒」「ブリッジ」に分ける */
 export function reshapeHall(json: CampusJson): void {
+  // H2 棟は金属の屋根を個別に作る
+  const shop = json.buildings.find((b) => b.n === 'H2棟' && b.r.length === 8 && b.lv !== 2);
+  if (shop) shop.bareRoof = true;
   const main = json.buildings.find(isMain);
   if (!main || main.bareRoof) return;
   const top = main.t;
@@ -260,12 +263,78 @@ export function addHallRoof(mb: MeshBuilder, json: CampusJson): void {
     louvreScreen(mb, RADIUS + 0.07, a, a + 15, floor - 3.5, floor - 0.55);
   }
 
-  // ---- 北〜東のテラス: 板張りの床と、足元灯
-  setHex(mb, 0x8f7a63);
+  // ---- 北〜東のテラス (池・芝生の側): コンクリートの床と、細い手すり (空撮で確認)
+  setHex(mb, 0xbbb9b1);
   ringFloor(mb, UPPER_RADIUS, RADIUS - 0.35, BALUSTRADE[1], 360 + BLOCK[0], floor + 0.02);
-  for (let a = BALUSTRADE[1] + 9; a < 360 + BLOCK[0] - 5; a += 14) {
-    const [x, , z] = polar(RADIUS - 1.0, a, 0);
-    setHex(mb, 0xcfd2d0);
-    mb.cylinder(x, floor, z, 0.07, 0.07, 0.45, 8, true);
+  setHex(mb, 0xdfe1df);
+  arcWall(mb, RADIUS - 0.3, BALUSTRADE[1], 360 + BLOCK[0], floor + 1.02, floor + 1.08);
+  arcWall(mb, RADIUS - 0.3, BALUSTRADE[1], 360 + BLOCK[0], floor + 0.55, floor + 0.58);
+  for (let a = BALUSTRADE[1]; a <= 360 + BLOCK[0]; a += 6) {
+    const [x, , z] = polar(RADIUS - 0.3, a, 0);
+    mb.cylinder(x, floor, z, 0.025, 0.025, 1.05, 6);
+  }
+
+  addShopRoof(mb, json);
+}
+
+/**
+ * H2 棟の屋根: 棟のほぼ全体を覆う、銀色の金属板のゆるい曲面屋根 (空中写真と空撮で確認)。
+ * 板の継ぎ目は長辺 (北東–南西) の向きに走る。
+ */
+function addShopRoof(mb: MeshBuilder, json: CampusJson): void {
+  const h2 = json.buildings.find((b) => b.n === 'H2棟' && b.r.length === 8 && b.lv !== 2);
+  if (!h2) return;
+  const r = h2.r;
+  // 長辺 (0 → 1) と短辺 (1 → 2)
+  const ex = r[2] - r[0];
+  const ez = r[3] - r[1];
+  const span = Math.hypot(ex, ez);
+  const fx = r[4] - r[2];
+  const fz = r[5] - r[3];
+  const depth = Math.hypot(fx, fz);
+  const inset = 0.35;
+  const rise = 1.25;
+  const y0 = h2.t + 0.22;
+  const at = (u: number, v: number, y: number): number[] => [
+    r[0] + (ex * u) / span + (fx * v) / depth,
+    y,
+    r[1] + (ez * u) / span + (fz * v) / depth,
+  ];
+  const height = (u: number): number => y0 + rise * (1 - ((2 * u) / span - 1) ** 2);
+  const SEGMENTS = 14;
+  const RIB = 0.46;
+  const ribs = Math.round((depth - inset * 2) / RIB);
+  for (let k = 0; k < ribs; k++) {
+    const v0 = inset + ((depth - inset * 2) * k) / ribs;
+    const v1 = inset + ((depth - inset * 2) * (k + 1)) / ribs;
+    setHex(mb, 0xd5d8da, k % 2 ? 0.93 : 1.02);
+    for (let i = 0; i < SEGMENTS; i++) {
+      const u0 = inset + ((span - inset * 2) * i) / SEGMENTS;
+      const u1 = inset + ((span - inset * 2) * (i + 1)) / SEGMENTS;
+      const a = at(u0, v0, height(u0));
+      const b = at(u1, v0, height(u1));
+      const c = at(u1, v1, height(u1));
+      const d = at(u0, v1, height(u0));
+      mb.quadPoints(a, b, c, d);
+      mb.quadPoints(d, c, b, a);
+    }
+  }
+  // 軒先と妻 (曲面の下をふさぐ)
+  setHex(mb, 0xb9bcbd);
+  for (const v of [inset, depth - inset]) {
+    for (let i = 0; i < SEGMENTS; i++) {
+      const u0 = inset + ((span - inset * 2) * i) / SEGMENTS;
+      const u1 = inset + ((span - inset * 2) * (i + 1)) / SEGMENTS;
+      const a = at(u0, v, h2.t - 0.1);
+      const b = at(u1, v, h2.t - 0.1);
+      mb.quadPoints(a, b, at(u1, v, height(u1)), at(u0, v, height(u0)));
+      mb.quadPoints(b, a, at(u0, v, height(u0)), at(u1, v, height(u1)));
+    }
+  }
+  for (const u of [inset, span - inset]) {
+    const a = at(u, inset, h2.t - 0.1);
+    const b = at(u, depth - inset, h2.t - 0.1);
+    mb.quadPoints(a, b, at(u, depth - inset, height(u)), at(u, inset, height(u)));
+    mb.quadPoints(b, a, at(u, inset, height(u)), at(u, depth - inset, height(u)));
   }
 }

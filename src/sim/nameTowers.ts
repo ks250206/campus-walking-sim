@@ -11,8 +11,9 @@ import type { BuildingData, CampusJson } from './types';
  *
  * PLATEAU の LOD1 は棟全体を一様な高さに立ち上げているが、実際はコアだけが屋上より 1 層ほど
  * 高く、棟名はその塔の上のほうに付いている。コアの平面は外形の出っ張り・くびれから読み取り、
- * 文字の付く塔と向きは、大学のアクセシビリティマップの外観写真などで確かめた。
- * 写真で確かめられなかった面には文字を付けていない。
+ * 文字の付く塔と向きは、大学のアクセシビリティマップの外観写真と、大学の公開している空撮で
+ * 確かめた。確かめられなかった面には文字を付けていない。文字はステンレスの切り文字で、
+ * 見る向きによって明るくも暗くも見える。
  */
 
 type Face = 'u+' | 'u-' | 'v+' | 'v-';
@@ -29,7 +30,7 @@ interface TowerSpec {
 }
 
 const TOWERS: Record<string, TowerSpec> = {
-  // 文字: 中央のコア。構内道路 (北西) から見える面 — どのコアかは推定
+  // 文字: 中央のコアの、北西の面 (空撮で確認)
   R1高層棟: {
     axis: [0.766, -0.643],
     cores: [
@@ -68,7 +69,7 @@ const TOWERS: Record<string, TowerSpec> = {
     ],
     label: { text: 'B1', core: 0, faces: ['u-'] },
   },
-  // B1 棟との継ぎ目の塔がひときわ高い (写真)。文字の位置は確かめられなかった
+  // B1 棟との継ぎ目の塔がひときわ高く、その北西の面に文字が付く (空撮で確認)
   B2高層棟: {
     axis: [-0.768, 0.641],
     cores: [
@@ -76,6 +77,7 @@ const TOWERS: Record<string, TowerSpec> = {
       [18.2, 24.0, -9.1, 6.2],
     ],
     rise: [7.5, 3.8],
+    label: { text: 'B2', core: 0, faces: ['v+'] },
   },
   // 文字: 北東の端の塔の、北西の面 (写真で確認)
   J1高層棟: {
@@ -95,15 +97,16 @@ const TOWERS: Record<string, TowerSpec> = {
     ],
     label: { text: 'G1', core: 1, faces: ['u+'] },
   },
-  // 文字: G 地区の中庭から見て右端の塔 (写真で確認)
+  // 文字: 北東の端の塔の妻面 (空撮で確認)
   G2高層棟: {
     axis: [0.778, -0.629],
     cores: [
       [-21.2, -16.2, -5.6, 6.0],
       [15.9, 21.9, -6.1, 5.4],
     ],
-    label: { text: 'G2', core: 1, faces: ['v+'] },
+    label: { text: 'G2', core: 1, faces: ['u+'] },
   },
+  // 文字: 北東の端の塔の妻面 (空撮で確認)
   G3高層棟: {
     axis: [-0.781, 0.625],
     cores: [
@@ -111,15 +114,16 @@ const TOWERS: Record<string, TowerSpec> = {
       [-2.7, 2.6, -5.8, 5.9],
       [27.5, 32.9, -6.4, 5.0],
     ],
+    label: { text: 'G3', core: 0, faces: ['u-'] },
   },
-  // 文字: 中庭に面した正面の、屋上の縁 (写真で確認)。塔は無く、縁の立ち上がりに付く
+  // 文字: 中庭に面した正面の中央、屋上の縁 (空撮で確認)。塔は無く、縁の立ち上がりに付く
   G5高層棟: {
     axis: [0.643, 0.765],
-    cores: [[-6.6, 0.4, -11.05, -10.4]],
+    cores: [[-3.5, 3.5, -11.05, -10.4]],
     rise: 1.9,
     label: { text: 'G5', core: 0, faces: ['v-'], width: 2.3 },
   },
-  // 文字: 長津田門の側から塔の上部に見える (写真で確認)。塔の位置は推定
+  // 文字: 北西の端の塔の上部 (写真と空撮で確認)。塔の平面は推定
   S2棟: {
     axis: [0.642, 0.766],
     cores: [[-36.1, -32.0, -5.9, 3.0]],
@@ -143,16 +147,16 @@ export function addNameTowers(mb: MeshBuilder, json: CampusJson): Mesh3D | null 
   const labels = Object.values(TOWERS).flatMap((t) => (t.label ? [t.label.text] : []));
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
-  canvas.height = 256;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  // 透明な地に白い太字。文字の形だけが残るよう、アルファで抜く
+  // 透明な地に太字。文字の形だけが残るよう、アルファで抜く
   ctx.font = '700 96px "Helvetica Neue", Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#f4f4ee';
+  ctx.fillStyle = '#e4e7e9';
   // 文字を少し太らせて、斜めや遠くからでも欠けないようにする
-  ctx.strokeStyle = '#f4f4ee';
+  ctx.strokeStyle = '#e4e7e9';
   ctx.lineWidth = 3;
   ctx.lineJoin = 'round';
   const cell = (text: string): [number, number, number, number] => {
@@ -241,8 +245,8 @@ export function addNameTowers(mb: MeshBuilder, json: CampusJson): Mesh3D | null 
       baseColorTexture: texture,
       alphaMode: 'mask',
       alphaCutoff: 0.22,
-      roughness: 0.6,
-      metallic: 0,
+      roughness: 0.34,
+      metallic: 0.8,
     }),
     castShadow: false,
   });

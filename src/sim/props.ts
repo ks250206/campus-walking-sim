@@ -118,6 +118,27 @@ export function buildProps(data: CampusData, hf: Heightfield, collision: Collisi
   addPylons(mb, json, hf);
   for (const t of extras.tunnels) addTunnel(mb, glow, node, t, hf, collision);
   for (const st of extras.stairs) addStairs(mb, st, collision);
+  for (const w of extras.retainingWalls) {
+    // コンクリートの擁壁。上端は歩道より高く、手すり壁になる
+    const len = Math.hypot(w.bx - w.ax, w.bz - w.az) || 1;
+    const nx = (-(w.bz - w.az) / len) * 0.22;
+    const nz = ((w.bx - w.ax) / len) * 0.22;
+    setHex(mb, 0xb4b2a9);
+    for (const side of [0, 1]) {
+      const ox = nx * side;
+      const oz = nz * side;
+      doubleQuad(
+        mb,
+        [w.ax + ox, w.lowA, w.az + oz],
+        [w.bx + ox, w.lowB, w.bz + oz],
+        [w.bx + ox, w.topB, w.bz + oz],
+        [w.ax + ox, w.topA, w.az + oz],
+      );
+    }
+    setHex(mb, 0xc6c4ba);
+    doubleQuad(mb, [w.ax, w.topA, w.az], [w.bx, w.topB, w.bz], [w.bx + nx, w.topB, w.bz + nz], [w.ax + nx, w.topA, w.az + nz]);
+    collision.addSegment(w.ax, w.az, w.bx, w.bz, Math.max(w.topA, w.topB), Math.min(w.lowA, w.lowB));
+  }
   const boards = new MeshBuilder({ uvs: true, colors: true });
   for (const d of extras.woodDecks) addWoodDeck(mb, boards, d, collision);
 

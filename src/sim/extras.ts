@@ -3,6 +3,7 @@ import { okabeBeds, okabeHedge } from './gateApproach';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon } from './heightfield';
 import { prepareRoute } from './routePlanting';
+import { addSideStairs, type RetainingWall } from './sideStairs';
 import { plantWalk } from './suzukakeWalk';
 import { addJ23Approach } from './j23Approach';
 import type { CampusJson, RoadData } from './types';
@@ -98,6 +99,8 @@ export interface WoodDeckSpec {
 }
 
 export interface CampusExtras {
+  /** 歩道と一段低い階段との間の擁壁 */
+  retainingWalls: RetainingWall[];
   gates: CampusGate[];
   woodDecks: WoodDeckSpec[];
   passages: PassageSpec[];
@@ -556,7 +559,11 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
       concreteSide: true,
     });
   }
+  // 建物わきの階段 (H2 棟・G5 棟)
+  const side = addSideStairs(json, hf);
+  exteriorStairs.push(...side.stairs);
   shapeStairFlights(exteriorStairs, hf, strips);
+  side.restoreRoads(hf);
   const woodDeck = buildWoodDeck(json, hf);
   plantWalk(json);
   prepareRoute(json, hf);
@@ -626,7 +633,9 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
       { ax: topX, az: topZ, ay: stairTopY, bx: bottomX, bz: bottomZ, by: G2_FLOOR, width: 3.6, steps: 36, landing: LANDING },
     ],
     strips,
+    retainingWalls: side.walls,
     clearings: [
+      ...side.clearings,
       ...j23Clearings,
       ...backStairs.map((s) => ({ p: [s.ax, s.az, s.bx, s.bz], radius: 2.4 })),
       ...gateClearings,
