@@ -34,7 +34,15 @@ export interface SideStairs {
 type Point = [number, number];
 
 /** top から bottom への直線を、踊り場をはさんで count 本の階段に分ける */
-function flights(top: Point, bottom: Point, topY: number, bottomY: number, count: number, landing: number, width: number): StairSpec[] {
+export function stairFlights(
+  top: Point,
+  bottom: Point,
+  topY: number,
+  bottomY: number,
+  count: number,
+  landing: number,
+  width: number,
+): StairSpec[] {
   const length = Math.hypot(bottom[0] - top[0], bottom[1] - top[1]);
   const dx = (bottom[0] - top[0]) / length;
   const dz = (bottom[1] - top[1]) / length;
@@ -77,7 +85,7 @@ export function addSideStairs(json: CampusJson, hf: Heightfield): SideStairs {
     const bottom = at(18.3, 3.4);
     const topY = hf.heightAt(...at(-3.2, 3.6));
     const bottomY = hf.heightAt(...at(20.2, 3.2));
-    stairs.push(...flights(top, bottom, topY, bottomY, 3, 0.8, 1.8));
+    stairs.push(...stairFlights(top, bottom, topY, bottomY, 3, 0.8, 1.8));
     const upper = at(-7, 6.5);
     const terrace = at(-12, 13);
     const plaza: Point = [-3.6, 72.2];
@@ -122,12 +130,12 @@ export function addSideStairs(json: CampusJson, hf: Heightfield): SideStairs {
       return [from[0] + ((to[0] - from[0]) * d) / l, from[1] + ((to[1] - from[1]) * d) / l];
     };
     // 左右の階段は、踊り場の中央で床どうしが接する
-    const left = flights(leftTop, toward(centre, leftTop, 1.2), roadY(leftTop[0]) - 0.02, landingY, 2, 0.7, 1.6);
-    const right = flights(rightTop, toward(centre, rightTop, 1.2), roadY(rightTop[0]) - 0.02, landingY, 1, 1.2, 1.6);
+    const left = stairFlights(leftTop, toward(centre, leftTop, 1.2), roadY(leftTop[0]) - 0.02, landingY, 2, 0.7, 1.6);
+    const right = stairFlights(rightTop, toward(centre, rightTop, 1.2), roadY(rightTop[0]) - 0.02, landingY, 1, 1.2, 1.6);
     left[left.length - 1].landing = 1.2;
     // 斜めの階段の手すりが左右の階段の出入りをふさがないよう、踊り場を北へ張り出してから下りる
     const diagonalTop = toward(centre, foot, 1.95);
-    const diagonal = flights(diagonalTop, foot, landingY - 0.012, laneY, 1, 1.1, 2.0);
+    const diagonal = stairFlights(diagonalTop, foot, landingY - 0.012, laneY, 1, 1.1, 2.0);
     stairs.push(...left, ...right, ...diagonal);
 
     // 歩道 (階段の南、道路の北の縁) と、階段との間の擁壁

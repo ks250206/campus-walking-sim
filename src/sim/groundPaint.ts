@@ -141,7 +141,7 @@ export function paintGround(json: CampusJson, rect: PaintRect, maskSize: number)
     ctx.fillStyle = '#404040';
     ctx.strokeStyle = '#404040';
     for (const a of json.areas) {
-      if (!['residential', 'commercial', 'farmland', 'school', 'construction', 'cemetery', 'covered_water'].includes(a.k)) continue;
+      if (!['residential', 'commercial', 'farmland', 'school', 'construction', 'cemetery', 'covered_water', 'dirt'].includes(a.k)) continue;
       traceArea(ctx, a);
       ctx.fill('evenodd');
     }
@@ -183,6 +183,9 @@ export function paintGround(json: CampusJson, rect: PaintRect, maskSize: number)
     forest: '#505434',
     water: '#3d4b3f',
     covered_water: '#8f8f8a',
+    // グラウンドの土のコートと、芝のすり切れた跡
+    worn: '#84895a',
+    dirt: '#9a917a',
   };
   lctx.clearRect(0, 0, MACRO, MACRO);
   world(lctx);

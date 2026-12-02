@@ -98,6 +98,7 @@ export function campusInfo(name: string | undefined): CampusGuide | undefined {
 
 /** その棟 (の、高さ height の部分) の地上階数。資料に無ければ undefined */
 export function officialFloors(b: BuildingData, height: number): number | undefined {
+  if (b.floors) return b.floors;
   const info = b.c ? campusInfo(b.n) : undefined;
   if (!info) {
     // PLATEAU・OSMの階数。PLATEAUの未設定値9999は実際の棟高に収まらない。

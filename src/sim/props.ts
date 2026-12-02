@@ -4,6 +4,7 @@ import type { CollisionWorld } from './collision';
 import type { Decks } from './decks';
 import type { CampusExtras, StairSpec, TunnelSpec, WoodDeckSpec } from './extras';
 import { approachLength, approachPoint, entranceHedge, gateForward, gatePoint, underpassWalk, okabeBeds, okabeHedge } from './gateApproach';
+import { addGrounds } from './campusGrounds';
 import { addGateModels } from './gateModels';
 import { addHallRoof } from './hallRoof';
 import { addNameTowers } from './nameTowers';
@@ -106,11 +107,34 @@ export function buildProps(data: CampusData, hf: Heightfield, collision: Collisi
   addGateModels(mb, extras.gates, hf, collision);
   addHallRoof(mb, json);
   const names = addNameTowers(mb, json);
+  const placed = addGrounds(
+    {
+      mb,
+      lamps,
+      hf,
+      collision,
+      car: (x, z, dx, dz, color, tall) => {
+        const length = tall ? 4.7 : 4.2;
+        addCar(mb, x, hf.heightAt(x, z), z, Math.atan2(-dz, dx), color, length, 1.74, tall);
+        collision.addRing(
+          [
+            [-1, -1],
+            [1, -1],
+            [1, 1],
+            [-1, 1],
+          ].flatMap(([a, b]) => [x + (dx * a * length) / 2 - (dz * b * 1.74) / 2, z + (dz * a * length) / 2 + (dx * b * 1.74) / 2]),
+          hf.heightAt(x, z) + 1.6,
+        );
+      },
+    },
+    extras.grounds,
+  );
   addJ23Entrance(mb, signMesh, signs, hf, collision);
   addJ23RearEntrance(mb, hf, collision);
   addBuildingSigns(mb, signMesh, signs, json, hf, campusRoads, collision);
   const lampPositions = addLamps(mb, lamps, hf, campusRoads, lampBlocked, collision);
   lampPositions.push(...addRouteScenery({ mb, lamps, signMesh, signs, hf, collision, json }));
+  lampPositions.push(...placed.lampHeads);
   addCars(mb, json, hf, collision);
   addSmallProps(mb, json, hf, collision);
   addBarriers(mb, json, hf, collision);
@@ -195,6 +219,7 @@ export function buildProps(data: CampusData, hf: Heightfield, collision: Collisi
   }
 
   if (names) node.addChild(names);
+  for (const mesh of placed.meshes) node.addChild(mesh);
   const water = buildWater(json, hf);
   if (water) node.addChild(water);
   return { node, lampMaterial, lampPositions };

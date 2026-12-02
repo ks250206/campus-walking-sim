@@ -33,6 +33,7 @@ export class Decks implements WalkSurface {
     for (const d of extras.woodDecks) {
       this.platforms.push({ ring: d.stepRing, y: d.ground + d.height / 2 }, { ring: d.ring, y: d.ground + d.height });
     }
+    this.platforms.push(...extras.grounds.platforms);
     for (const s of extras.strips) {
       this.strips.push({ kind: 'strip', width: s.halfWidth * 2, pts: [s.ax, s.az, s.bx, s.bz], ys: [s.ay, s.by] });
     }

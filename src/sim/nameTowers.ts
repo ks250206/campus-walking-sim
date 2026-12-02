@@ -2,6 +2,7 @@ import { Material3D, Mesh3D } from '@pixi/3d';
 import { CanvasSource, Texture } from 'pixi.js';
 import { buildingStyleFor } from './buildingStyles';
 import { FACADE_STYLES } from './facade';
+import { pointInPolygon } from './heightfield';
 import { MeshBuilder, linearRgb } from './meshBuilder';
 import { addSignQuad } from './propKit';
 import type { BuildingData, CampusJson } from './types';
@@ -49,6 +50,8 @@ const TOWERS: Record<string, TowerSpec> = {
       [8.4, 13.0, -5.0, 5.7],
       [29.0, 32.3, -4.8, 6.0],
     ],
+    // 北東のブロックは 1 階低く、その端の塔は本体の屋上と同じくらいの高さ
+    rise: [2.9, 5.1, 4.2, 4.2],
     label: { text: 'R2', core: 1, faces: ['v+'] },
   },
   // 文字: 中庭側 (北西) から見て左端の塔 (写真で確認)
@@ -182,6 +185,8 @@ export function addNameTowers(mb: MeshBuilder, json: CampusJson): Mesh3D | null 
       cx += b.r[i * 2] / n;
       cz += b.r[i * 2 + 1] / n;
     }
+    // 高さの違う部分に分けた棟は、分ける前の外形を基準にする
+    if (b.origin) [cx, cz] = b.origin;
     const [ux, uz] = spec.axis;
     const vx = -uz;
     const vz = ux;
@@ -196,6 +201,8 @@ export function addNameTowers(mb: MeshBuilder, json: CampusJson): Mesh3D | null 
     const rot = Math.atan2(-uz, ux);
 
     spec.cores.forEach(([u0, u1, v0, v1], index) => {
+      // 分けた棟では、塔はそれが載っている部分にだけ作る
+      if (b.origin && !pointInPolygon(...at((u0 + u1) / 2, (v0 + v1) / 2), b.r)) return;
       const named = spec.label?.core === index;
       const base = Array.isArray(spec.rise) ? spec.rise[index] : (spec.rise ?? 3.8);
       const rise = base > 0 && named && !Array.isArray(spec.rise) && spec.rise === undefined ? base + 1.3 : base;

@@ -32,6 +32,10 @@ export interface BuildingData {
   est?: 1;
   /** 屋上を個別に作る棟 (屋上設備を自動で置かない) */
   bareRoof?: boolean;
+  /** 1 つの棟を高さの違う部分に分けたとき: この部分の地上階数 */
+  floors?: number;
+  /** 1 つの棟を分けたとき: 分ける前の外形の頂点の平均 (塔などの位置の基準) */
+  origin?: [number, number];
 }
 
 export interface RoadData {
