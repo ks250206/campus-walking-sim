@@ -2,6 +2,7 @@ import { addGatePaths, campusGates, type CampusGate } from './campusGates';
 import { okabeBeds, okabeHedge } from './gateApproach';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon } from './heightfield';
+import { prepareRoute } from './routePlanting';
 import { plantWalk } from './suzukakeWalk';
 import { addJ23Approach } from './j23Approach';
 import type { CampusJson, RoadData } from './types';
@@ -558,6 +559,7 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
   shapeStairFlights(exteriorStairs, hf, strips);
   const woodDeck = buildWoodDeck(json, hf);
   plantWalk(json);
+  prepareRoute(json, hf);
 
   const ceilingTop = Math.max(TUNNEL_W.y, TUNNEL_E.y) + TUNNEL_HEIGHT + 0.35;
   hf.shapeCorridor({

@@ -176,7 +176,8 @@ export const FACADE_STYLES = {
   bAnnexA: { ...serviceWing, walls: [0xcacac6], winW: 0.89, winH: 0.45, sill: 0.31, mullions: 4, band: 0.09 },
   bAnnexC: { ...serviceWing, walls: [0xc9c6c2], tile: [0.11, 0.055], tileStrength: 0.55, winW: 0.43, winH: 0.51, ends: 'same' },
   /** R1・R2 棟 */
-  slabR: { ...slab },
+  // R1・R2 棟: 遠目には、明るいコンクリートのバルコニーの帯と、奥まった窓の影が交互に並ぶ (経路動画 7〜12 秒)
+  slabR: { ...slab, walls: [0xc9cac6], accent: 0xc3c4c0, louver: 0.3 },
   /** R3低層棟。天井の高い平屋で、窓は壁の下方に1列。妻面は搬入口。 */
   r3Low: {
     ...base,
@@ -427,20 +428,22 @@ export const FACADE_STYLES = {
     groundH: 4.0,
   },
   /** H1 棟 (大学会館・食堂): 円形のガラス壁に白い帯 */
+  // 経路動画 (22 秒) では、上の階は銀色の横ルーバーの帯が窓の上下を巻いている
   h1: {
     ...base,
     walls: [0xe6e7ec],
-    accent: 0xe6e7ec,
+    accent: 0xb4babd,
     frame: 0xeef0f2,
-    glass: 0x548ca0,
-    skyTint: 0.41,
+    glass: 0x5f8b9b,
+    skyTint: 0.36,
     reflect: 0.7,
+    louver: 0.9,
     floorH: 4.3,
     groundH: 4.5,
     bayW: 1.5,
     winW: 1,
-    winH: 0.74,
-    sill: 0.08,
+    winH: 0.58,
+    sill: 0.22,
     frameT: 0.05,
     mullions: 1,
     transom: 0.7,

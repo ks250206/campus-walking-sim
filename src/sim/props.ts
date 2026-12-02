@@ -1,6 +1,5 @@
 import { Container3D, Material3D, Mesh3D, PointLight } from '@pixi/3d';
 import earcut from 'earcut';
-import { CanvasSource, Texture } from 'pixi.js';
 import type { CollisionWorld } from './collision';
 import type { Decks } from './decks';
 import type { CampusExtras, StairSpec, TunnelSpec, WoodDeckSpec } from './extras';
@@ -10,7 +9,10 @@ import type { Heightfield } from './heightfield';
 import { pointInPolygon, signedDistanceToPolygon } from './heightfield';
 import { doorNormal, entrancePoint, forkDistance, rearCourtPoint, rampOut, rampPoint, woodlandPath } from './j23Approach';
 import { MeshBuilder, linearRgb } from './meshBuilder';
-import { avenueWall, g1Tree } from './suzukakeWalk';
+import { SignAtlas, addRail, addSignQuad, doubleQuad, pavingBand, railSpan, setHex } from './propKit';
+import { nearestOnRoute } from './routeFrame';
+import { addRouteScenery } from './routeScenery';
+import { g1Tree } from './suzukakeWalk';
 import { parkedCars } from './parking';
 import { hash2, mulberry32 } from './rng';
 import { deckBit, surfaceBit } from './shaderBits';
@@ -27,11 +29,6 @@ export interface PropsResult {
 const CAR_COLORS = [0xf2f2f0, 0xd9dadb, 0x2b2d30, 0x8a8f95, 0x1f3a5f, 0x7a1f1f, 0xb9b3a4, 0x3d4a3f, 0xc8ccd0];
 /** 地区ごとの案内サインの色 (大学のサイン計画にならう) */
 const AREA_COLORS: Record<string, string> = { B: '#e6b422', S: '#2ba7c9', G: '#2f62b5', H: '#3d9a55', J: '#d03a3a', R: '#c2409a' };
-
-const setHex = (mb: MeshBuilder, hex: number, k = 1): void => {
-  const [r, g, b] = linearRgb(hex);
-  mb.color(r * k, g * k, b * k, 1);
-};
 
 const minOnRing = (hf: Heightfield, r: number[]): number => {
   let m = Infinity;
@@ -59,6 +56,15 @@ export function prepareTerrain(json: CampusJson, hf: Heightfield): void {
   hf.flatten(apron, hf.heightAt(...gatePoint(0, 0)), 2);
   json.areas.push(
     { k: 'plaza', r: apron },
+    {
+      k: 'asphalt',
+      r: [
+        [3.3, -2.5],
+        [3.3, 2.3],
+        [15.4, 2.3],
+        [15.4, -2.5],
+      ].flatMap(([along, right]) => gatePoint(along, right)),
+    },
     {
       k: 'asphalt',
       r: [
@@ -93,14 +99,14 @@ export function buildProps(data: CampusData, hf: Heightfield, collision: Collisi
   addTennisCourts(mb, json, hf, collision);
   addGate(mb, signMesh, signs, hf, collision);
   addGateApproach(mb, hf, collision);
-  addWalkNotices(mb, signMesh, signs, hf, collision);
-  addWalkVerges(mb, hf, collision);
+  addWalkVerges(mb, hf);
   addG1TreeDetails(mb, hf, collision);
   addGateModels(mb, extras.gates, hf, collision);
   addJ23Entrance(mb, signMesh, signs, hf, collision);
   addJ23RearEntrance(mb, hf, collision);
   addBuildingSigns(mb, signMesh, signs, json, hf, campusRoads, collision);
   const lampPositions = addLamps(mb, lamps, hf, campusRoads, lampBlocked, collision);
+  lampPositions.push(...addRouteScenery({ mb, lamps, signMesh, signs, hf, collision, json }));
   addCars(mb, json, hf, collision);
   addSmallProps(mb, json, hf, collision);
   addBarriers(mb, json, hf, collision);
@@ -168,78 +174,6 @@ export function buildProps(data: CampusData, hf: Heightfield, collision: Collisi
   return { node, lampMaterial, lampPositions };
 }
 
-// ---------------------------------------------------------------- 文字入りのサイン
-/** サインの文字を 1 枚のキャンバスにまとめて描く */
-class SignAtlas {
-  private readonly canvas: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D;
-  private x = 0;
-  private y = 0;
-  private rowH = 0;
-
-  constructor() {
-    this.canvas = document.createElement('canvas');
-    this.canvas.width = 2048;
-    this.canvas.height = 2048;
-    const ctx = this.canvas.getContext('2d');
-    if (!ctx) throw new Error('2D canvas が使えません');
-    this.ctx = ctx;
-    ctx.fillStyle = '#888';
-    ctx.fillRect(0, 0, 2048, 2048);
-  }
-
-  /** w × h ピクセルの領域を確保して描き、UV の矩形 [u0, v0, u1, v1] を返す */
-  add(w: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void): [number, number, number, number] {
-    if (this.x + w > 2048) {
-      this.x = 0;
-      this.y += this.rowH + 4;
-      this.rowH = 0;
-    }
-    const { ctx } = this;
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.beginPath();
-    ctx.rect(0, 0, w, h);
-    ctx.clip();
-    draw(ctx, w, h);
-    ctx.restore();
-    const rect: [number, number, number, number] = [
-      (this.x + 1) / 2048,
-      (this.y + 1) / 2048,
-      (this.x + w - 1) / 2048,
-      (this.y + h - 1) / 2048,
-    ];
-    this.x += w + 4;
-    this.rowH = Math.max(this.rowH, h);
-    return rect;
-  }
-
-  texture(): Texture {
-    return new Texture({
-      source: new CanvasSource({
-        resource: this.canvas,
-        autoGenerateMipmaps: true,
-        scaleMode: 'linear',
-        mipmapFilter: 'linear',
-        maxAnisotropy: 8,
-      }),
-    });
-  }
-}
-
-/** 文字の板 (中心 x, y, z、幅 w・高さ h、法線が (nx, nz) を向く) */
-function addSignQuad(mb: MeshBuilder, x: number, y: number, z: number, w: number, h: number, nx: number, nz: number, uv: number[]): void {
-  // 板の右方向 (外から見て) = (nz, -nx) の逆
-  const rx = nz;
-  const rz = -nx;
-  const hw = w / 2;
-  const a = mb.vertex(x - rx * hw, y - h / 2, z - rz * hw, nx, 0, nz, uv[0], uv[3]);
-  const b = mb.vertex(x + rx * hw, y - h / 2, z + rz * hw, nx, 0, nz, uv[2], uv[3]);
-  const c = mb.vertex(x + rx * hw, y + h / 2, z + rz * hw, nx, 0, nz, uv[2], uv[1]);
-  const d = mb.vertex(x - rx * hw, y + h / 2, z - rz * hw, nx, 0, nz, uv[0], uv[1]);
-  mb.quad(a, b, c, d);
-}
-
 // ---------------------------------------------------------------- 橋
 function addBridges(mb: MeshBuilder, decks: Decks, hf: Heightfield, collision: CollisionWorld): void {
   for (const span of decks.spans) {
@@ -305,6 +239,8 @@ function addBridges(mb: MeshBuilder, decks: Decks, hf: Heightfield, collision: C
         const top = span.ys[i] + (span.ys[i + 1] - span.ys[i]) * t - depth;
         const ground = hf.heightAt(x, z);
         if (top - ground < 2.5) continue;
+        // すずかけ門の歩道は橋台のすぐ脇をくぐる。動画では通路の両側に橋脚は無い
+        if (nearestOnRoute(x, z).distance < 9) continue;
         setHex(mb, 0xb5b3ac);
         const r = road ? 1.1 : 0.3;
         mb.cylinder(x, ground - 0.5, z, r, r, top - ground + 0.5, 10);
@@ -315,51 +251,7 @@ function addBridges(mb: MeshBuilder, decks: Decks, hf: Heightfield, collision: C
   }
 }
 
-/** 支柱と横桟だけの手すり */
-function addRail(
-  mb: MeshBuilder,
-  a: number[],
-  b: number[],
-  height: number,
-  color: number,
-  bars = [height, height * 0.55, height * 0.12],
-): void {
-  setHex(mb, color);
-  const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
-  if (len < 0.1) return;
-  const posts = Math.max(1, Math.round(len / 1.6));
-  for (let i = 0; i <= posts; i++) {
-    const t = i / posts;
-    mb.box(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, 0.05, height, 0.05);
-  }
-  for (const h of bars) railSpan(mb, [a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]], 0.05);
-}
-
-/** 傾斜した角材。両端は支柱か隣の部材に接する。 */
-function railSpan(mb: MeshBuilder, a: number[], b: number[], width: number): void {
-  const dx = b[0] - a[0],
-    dz = b[2] - a[2],
-    len = Math.hypot(dx, dz);
-  const nx = ((-dz / len) * width) / 2,
-    nz = ((dx / len) * width) / 2;
-  const side = (p: number[], k: number, h: number) => [p[0] + k * nx, p[1] + h, p[2] + k * nz];
-  const al = side(a, -1, 0),
-    ar = side(a, 1, 0),
-    bl = side(b, -1, 0),
-    br = side(b, 1, 0);
-  mb.quadPoints(al, ar, br, bl);
-  mb.quadPoints(al, bl, side(b, -1, -width), side(a, -1, -width));
-  mb.quadPoints(ar, side(a, 1, -width), side(b, 1, -width), br);
-}
-
 // ---------------------------------------------------------------- トンネル
-/** 表裏どちらからも見える四角形 */
-function doubleQuad(mb: MeshBuilder, a: number[], b: number[], c: number[], d: number[]): void {
-  mb.quadPoints(a, b, c, d);
-  mb.quadPoints(d, c, b, a);
-}
-
-/** 箱形の歩行者トンネル: 床・側壁・天井と、両端の坑門 (土留めの壁) */
 function addTunnel(mb: MeshBuilder, glow: MeshBuilder, node: Container3D, t: TunnelSpec, hf: Heightfield, collision: CollisionWorld): void {
   const len = Math.hypot(t.bx - t.ax, t.bz - t.az);
   const ux = (t.bx - t.ax) / len;
@@ -838,49 +730,6 @@ function addTennisCourts(mb: MeshBuilder, json: CampusJson, hf: Heightfield, col
 }
 
 /** 道の縁の敷石や側溝。頂点で留め継ぎし、各石の四隅を地形メッシュに載せる。 */
-function pavingBand(
-  mb: MeshBuilder,
-  hf: Heightfield,
-  points: readonly (readonly [number, number])[],
-  offset: number,
-  width: number,
-  color: number,
-  lift: number,
-  joint = 0,
-): void {
-  const normals = points.slice(1).map(([x, z], i) => {
-    const dx = x - points[i][0],
-      dz = z - points[i][1],
-      len = Math.hypot(dx, dz);
-    return [-dz / len, dx / len];
-  });
-  const at = (i: number, side: number) => {
-    const a = normals[Math.max(0, i - 1)],
-      b = normals[Math.min(i, normals.length - 1)];
-    const m = side / (1 + a[0] * b[0] + a[1] * b[1]);
-    return [points[i][0] + (a[0] + b[0]) * m, points[i][1] + (a[1] + b[1]) * m];
-  };
-  for (let i = 1; i < points.length; i++) {
-    const left = at(i - 1, offset - width / 2),
-      right = at(i - 1, offset + width / 2);
-    const endL = at(i, offset - width / 2),
-      endR = at(i, offset + width / 2);
-    const length = Math.hypot(endL[0] - left[0], endL[1] - left[1]),
-      count = Math.max(1, Math.ceil(length / 0.83));
-    const point = (a: number[], b: number[], t: number) => {
-      const x = a[0] + (b[0] - a[0]) * t,
-        z = a[1] + (b[1] - a[1]) * t;
-      return [x, hf.heightAt(x, z) + lift, z];
-    };
-    for (let k = 0; k < count; k++) {
-      const t0 = k / count,
-        t1 = (k + 1) / count - joint / Math.max(length, 0.1);
-      setHex(mb, color, joint ? 0.94 + (hash2(i, k) % 13) * 0.009 : 1);
-      mb.quadPoints(point(left, endL, t0), point(right, endR, t0), point(right, endR, t1), point(left, endL, t1));
-    }
-  }
-}
-
 function addG1TreeDetails(mb: MeshBuilder, hf: Heightfield, collision: CollisionWorld): void {
   // 終点の妻面。樹冠を支える分枝、三脚の支柱、木の手前の丸い標識。
   const [cx, cz] = g1Tree,
@@ -920,103 +769,7 @@ function addG1TreeDetails(mb: MeshBuilder, hf: Heightfield, collision: Collision
   collision.addCircle(x, z, 0.055, y + 2.48);
 }
 
-/** 駅から来る人に向く高架出口の掲示板と、野営場の生垣に沿う横向きの掲示面。 */
-function addWalkNotices(mb: MeshBuilder, signMesh: MeshBuilder, signs: SignAtlas, hf: Heightfield, collision: CollisionWorld): void {
-  // 動画から読めるのは掲示枠・用紙の配置まで。文字情報は追加しない。
-  const posters = signs.add(144, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#9b9d96';
-    ctx.fillRect(0, 0, w, h);
-    const colors = ['#dadbd2', '#f4efe1', '#bbcbd2', '#efd7c4', '#d0c5b6', '#d9d9cb'];
-    for (let i = 0; i < 6; i++) {
-      const x = 5 + (i % 3) * 46,
-        y = 5 + Math.floor(i / 3) * 59;
-      ctx.fillStyle = colors[i];
-      ctx.fillRect(x, y, 42, 54);
-      ctx.fillStyle = i % 2 ? '#909a94' : '#79858a';
-      ctx.fillRect(x + 4, y + 6, 34, 3);
-      ctx.fillStyle = i % 2 ? '#b8bca7' : '#a5b2bd';
-      ctx.fillRect(x + 5, y + 14, 32, 18);
-      ctx.fillStyle = '#aaa89d';
-      for (let t = 0; t < 3; t++) ctx.fillRect(x + 4, y + 37 + t * 4, 29 - t * 3, 1);
-    }
-  });
-  function board(x: number, z: number, nx: number, nz: number, w: number, solid: boolean) {
-    const y = hf.heightAt(x, z),
-      tx = nz,
-      tz = -nx,
-      rot = Math.atan2(-tz, tx);
-    if (solid) {
-      setHex(mb, 0x686b68);
-      mb.box(x, y - 0.05, z, w + 0.15, 2.12, 0.44, rot);
-    } else {
-      setHex(mb, 0x7b8080);
-      for (const side of [-1, 1]) mb.box(x + tx * side * (w / 2 - 0.1), y - 0.08, z + tz * side * (w / 2 - 0.1), 0.075, 1.91, 0.075, rot);
-    }
-    const front = solid ? 0.235 : 0.09;
-    setHex(mb, solid ? 0x656865 : 0xa3a9a7);
-    mb.box(x + nx * (front - 0.08), y + 0.73, z + nz * (front - 0.08), w, 1.21, 0.16, rot);
-    addSignQuad(signMesh, x + nx * front * 1.01, y + 1.335, z + nz * front * 1.01, w - 0.085, 1.12, nx, nz, posters);
-    collision.addSegment(x - (tx * w) / 2, z - (tz * w) / 2, x + (tx * w) / 2, z + (tz * w) / 2, y + 2);
-  }
-  board(-175.6, -117.8, -0.868, -0.496, 1.62, true);
-  const from = okabeHedge[1],
-    to = okabeHedge[2];
-  const len = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  const nx = (to[1] - from[1]) / len,
-    nz = -(to[0] - from[0]) / len;
-  for (const t of [0.29, 0.48, 0.67]) {
-    board(from[0] + (to[0] - from[0]) * t + nx * 1.08, from[1] + (to[1] - from[1]) * t + nz * 1.08, nx, nz, 2.19, false);
-  }
-}
-
-function addWalkVerges(mb: MeshBuilder, hf: Heightfield, collision: CollisionWorld): void {
-  // 橋の下の右手にコンクリートの笠木。壁は歩道の折れに沿って段状に低くなる。
-  for (let i = 1; i < 3; i++) {
-    const [ax, az] = underpassWalk[i - 1],
-      [bx, bz] = underpassWalk[i];
-    const len = Math.hypot(bx - ax, bz - az),
-      dx = (bx - ax) / len,
-      dz = (bz - az) / len;
-    const count = Math.ceil(len / 2.6);
-    for (let j = 0; j < count; j++) {
-      const t = (j + 0.5) / count,
-        x = ax + (bx - ax) * t - dz * 2.48,
-        z = az + (bz - az) * t + dx * 2.48;
-      const y = hf.heightAt(x, z),
-        h = i === 1 ? 1.38 : 1.26 - 0.42 * t,
-        rot = Math.atan2(-dz, dx);
-      setHex(mb, 0xb6b6ab);
-      mb.box(x, y - 0.35, z, len / count + 0.025, h + 0.35, 0.34, rot);
-      setHex(mb, 0xd6d4c5);
-      mb.box(x, y + h, z, len / count + 0.04, 0.12, 0.46, rot);
-    }
-    collision.addSegment(
-      ax - dz * 2.48,
-      az + dx * 2.48,
-      bx - dz * 2.48,
-      bz + dx * 2.48,
-      Math.max(hf.heightAt(ax, az), hf.heightAt(bx, bz)) + 1.5,
-    );
-  }
-  for (let i = 1; i < avenueWall.length; i++) {
-    const [ax, az] = avenueWall[i - 1],
-      [bx, bz] = avenueWall[i];
-    const len = Math.hypot(bx - ax, bz - az),
-      n = Math.ceil(len / 2.2),
-      rot = Math.atan2(az - bz, bx - ax);
-    for (let j = 0; j < n; j++) {
-      const t = (j + 0.5) / n,
-        x = ax + (bx - ax) * t,
-        z = az + (bz - az) * t,
-        y = hf.heightAt(x, z);
-      const h = 0.76 + 0.5 * Math.sin((Math.PI * (i - 1 + t)) / (avenueWall.length - 1));
-      setHex(mb, 0x74776b);
-      mb.box(x, y - 0.38, z, len / n + 0.015, h + 0.38, 0.29, rot);
-      setHex(mb, 0x9a9b8c);
-      mb.box(x, y + h, z, len / n + 0.025, 0.09, 0.38, rot);
-    }
-    collision.addSegment(ax, az, bx, bz, Math.max(hf.heightAt(ax, az), hf.heightAt(bx, bz)) + 1.2);
-  }
+function addWalkVerges(mb: MeshBuilder, hf: Heightfield): void {
   pavingBand(mb, hf, underpassWalk, -0.85, 0.31, 0xc7a25b, 0.036, 0.008);
   for (const side of [-0.09, 0, 0.09]) pavingBand(mb, hf, underpassWalk, -0.85 + side, 0.023, 0xdfbc72, 0.047);
 }
@@ -1136,28 +889,29 @@ function addGate(mb: MeshBuilder, signMesh: MeshBuilder, signs: SignAtlas, hf: H
     collision.addRing(ring, top + 0.15);
   };
   wallRun(1.7, 4.42, 0.46, 4.42, true);
-  wallRun(8.2, 2.42, 12.6, 0.46, false);
 
+  // 銘板: 黒い枠に収まった鏡面のステンレス板 (動画の冒頭)
   const plate = signs.add(512, 64, (ctx, w, h) => {
-    ctx.fillStyle = '#adada6';
+    ctx.fillStyle = '#15171a';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#363732';
-    ctx.textAlign = 'center';
+    const sheen = ctx.createLinearGradient(0, 0, w, h);
+    sheen.addColorStop(0, '#b9c6d6');
+    sheen.addColorStop(0.45, '#e6ebef');
+    sheen.addColorStop(1, '#a9b9cc');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(4, 5, w - 8, h - 10);
+    // 大学のロゴは使わず、文字だけにする
+    ctx.fillStyle = '#4a5560';
     ctx.textBaseline = 'middle';
-    ctx.font = '600 30px "Noto Sans JP", sans-serif';
-    ctx.fillText('東京科学大学　横浜キャンパス', w / 2, h / 2);
+    ctx.textAlign = 'center';
+    ctx.font = '600 27px "Noto Sans JP", sans-serif';
+    ctx.fillText('東京科学大学', w / 2, h / 2 + 1);
   });
-  const [px, pz] = gatePoint(1.457, 4.75);
-  addSignQuad(signMesh, px, base + 2.12, pz, 2.2, 0.26, -gateForward.x, -gateForward.z, plate);
-
-  // 通路側の壁面に掲示された案内用紙。
-  for (const along of [4.8, 10.7]) {
-    box(along, 2.18, base + 1.05, 0.46, 0.022, 0.69, 0x898c88);
-    box(along, 2.167, base + 1.07, 0.42, 0.01, 0.65, 0xd9dbd5);
-  }
+  const [px, pz] = gatePoint(1.457, 4.55);
+  addSignQuad(signMesh, px, base + 2.05, pz, 3.05, 0.38, -gateForward.x, -gateForward.z, plate);
 
   // 大判の敷石。誘導ブロックは車止めの切れ目を通し、駅側の縁に警告ブロックを置く。
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 8; i++) {
     const along = -1.5 + i * 0.6;
     const last = along < 1.5 ? 10 : 3;
     for (let j = -4; j <= last; j++) {
@@ -1188,18 +942,6 @@ function addGate(mb: MeshBuilder, signMesh: MeshBuilder, signs: SignAtlas, hf: H
     setHex(mb, 0xe4ddd0);
     for (const h of [0.43, 0.59]) mb.cylinder(x, y + h, z, 0.056, 0.056, 0.048, 8);
     collision.addCircle(x, z, 0.07, y + 0.72);
-  }
-  // 歩道の奥に見える3枚の自立式案内板は、互い違いにして歩行幅を取る。
-  for (const [along, right] of [
-    [7.8, -1.58],
-    [10, 0.05],
-    [7.8, 1.65],
-  ]) {
-    box(along, right, base + 0.03, 0.42, 0.56, 0.16, 0x42484a);
-    box(along, right, base + 0.19, 0.1, 0.49, 0.85, 0x74797b);
-    box(along - 0.054, right, base + 0.31, 0.012, 0.4, 0.65, 0xdedfd8);
-    const [x, z] = gatePoint(along, right);
-    collision.addCircle(x, z, 0.29, base + 1.04);
   }
 }
 
