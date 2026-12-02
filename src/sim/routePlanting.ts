@@ -1,6 +1,6 @@
 import { gateForward, gatePoint } from './gateApproach';
 import type { Heightfield } from './heightfield';
-import { nearestOnRoute, routeFrame, routePoint } from './routeFrame';
+import { nearestOnRoute, routePoint } from './routeFrame';
 import type { CampusJson } from './types';
 
 /**
@@ -16,13 +16,15 @@ export interface PlantingApi {
   hf: Heightfield;
   json: CampusJson;
   rand: () => number;
-  /** 葉のかたまり (低木・茂み)。h は高さ、leaf は葉の色、lift は地面からの持ち上げ */
+  /** 葉のかたまり。舗装の上には置かれず、縁に近いものは小さくなる */
   clump(x: number, z: number, h: number, leaf: Leaf, lift?: number): void;
   /** 刈り込んだ生垣 */
   hedge(points: readonly (readonly [number, number])[], height: number, half: number, olive: boolean): void;
   /** 木。type: 0 広葉樹, 1 針葉樹, 2 小さな広葉樹 */
   tree(x: number, z: number, height: number, type: number): void;
   /** 葉の板 1 枚 (中心、板の 2 軸、色) */
+  /** 壁に張り付いた葉の面。corners は左下・右下・右上・左上の [x, y, z]、(nx, nz) は面の向き */
+  sheet(corners: number[][], nx: number, nz: number, leaf: Leaf): void;
   card(
     x: number,
     y: number,
@@ -71,6 +73,62 @@ export function avenueWallTop(hf: Heightfield, s: number): number {
   // 上の端は道から立ち上がり、下の端は H1・H2 棟の前で地盤ごと下がる
   const rise = Math.min(1, (s - avenueWall.from + 2) / 9);
   return road + Math.max(0.55, (upper - road) * rise);
+}
+
+/** ツタで覆う壁の面に沿った点。bottom〜top の高さを葉で埋める */
+interface IvyPoint {
+  x: number;
+  z: number;
+  bottom: number;
+  top: number;
+}
+
+/**
+ * 壁を覆うツタ。points を順につないだ面を、下端から上端まで葉の面で埋める。
+ * 隣どうしで上端・下端がつながるので、柱ごとの段にならない。上端には小さな葉を散らす。
+ * side は、進む向きの左 (1) と右 (-1) のどちらが壁の表か。
+ */
+function ivyWall(api: PlantingApi, points: IvyPoint[], side: 1 | -1, tint: (i: number) => Leaf): void {
+  const { rand } = api;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < 0.05 || Math.max(a.top - a.bottom, b.top - b.bottom) < 0.3) continue;
+    const tx = (b.x - a.x) / len;
+    const tz = (b.z - a.z) / len;
+    const nx = tz * side;
+    const nz = -tx * side;
+    const leaf = tint(i);
+    const out = 0.045;
+    const rows = Math.max(1, Math.ceil(Math.max(a.top - a.bottom, b.top - b.bottom) / 2));
+    for (let r = 0; r < rows; r++) {
+      const t0 = r / rows;
+      const t1 = (r + 1) / rows;
+      const at = (p: IvyPoint, t: number): number[] => [p.x + nx * out, p.bottom + (p.top - p.bottom) * t, p.z + nz * out];
+      api.sheet([at(a, t0), at(b, t0), at(b, t1), at(a, t1)], nx, nz, leaf);
+    }
+    // 伸びていく先の葉 (葉の面より明るい模様なので、色を落としてなじませる)
+    const tuft: Leaf = [leaf[0] * 0.7, leaf[1] * 0.7, leaf[2] * 0.7];
+    for (let k = 0; k < 3; k++) {
+      const t = rand();
+      const size = 0.16 + rand() * 0.2;
+      api.card(
+        a.x + (b.x - a.x) * t + nx * (out + 0.02),
+        a.top + (b.top - a.top) * t + (rand() - 0.45) * 0.3,
+        a.z + (b.z - a.z) * t + nz * (out + 0.02),
+        tx * size,
+        0,
+        tz * size,
+        0,
+        size,
+        0,
+        tuft,
+        k % 2,
+        true,
+      );
+    }
+  }
 }
 
 /** 木を植え直す範囲と、街灯を個別に置く道の指定 (地形・植生を作る前に呼ぶ) */
@@ -184,8 +242,8 @@ export function plantRoute(api: PlantingApi): void {
   thicket(86, 99, 4.6, 9.5, 1.3, 2.6, 1.3, DEEP, KUDZU);
 
   // ---- 車止めの先: 右の生垣はつる草に覆われて大きくふくらんでいる
-  thicket(101.5, 141, 2.9, 6.6, 1.6, 2.6, 0.9, KUDZU, DEEP);
-  thicket(101.5, 141, 2.75, 3.3, 1.0, 1.5, 0.8, SUNLIT, KUDZU);
+  // (歩道の中心は経路より 0.71 m 右。生垣の中心は経路の右 3.9 m で、その上と奥に載せる)
+  thicket(101.5, 141, 3.7, 7.3, 1.6, 2.6, 0.9, KUDZU, DEEP);
   // 左は枯れ草まじりの草むら
   thicket(108, 128, -4.6, -2.9, 0.5, 1.15, 1.2, WEED, [1.25, 1.05, 0.55]);
 
@@ -200,9 +258,19 @@ export function plantRoute(api: PlantingApi): void {
     const r = Math.sqrt(rand()) * 3.2;
     api.clump(-65.4 + Math.cos(a) * r * 0.8, -89 + Math.sin(a) * r * 2.6, 0.6 + rand() * 0.6, pick(DEEP, IVY));
   }
-  // 交差点の右: 丸く刈り込んだ常緑の低木と、木
-  thicket(205, 216, 5.2, 9, 0.9, 1.6, 1.25, DEEP);
-  api.tree(...routePoint(207, 12), 7.5, 0);
+  // 交差点の角 (並木道と、右へ分かれる車道の間): 標識の奥に、丸く刈り込んだ大きな常緑樹。
+  // 車道の側は芝のまま残す
+  {
+    const dome = (ring: number, count: number, h: number): void => {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + ring;
+        api.clump(...routePoint(214.6 + Math.cos(a) * ring, 6.2 + Math.sin(a) * ring), h * (0.94 + rand() * 0.12), DEEP);
+      }
+    };
+    dome(0, 1, 2.15);
+    dome(1.0, 6, 1.85);
+    dome(1.9, 11, 1.35);
+  }
   api.tree(...routePoint(197, 15), 9, 0);
 
   // 交差点の右の R3-A 棟は、外壁の大半をツタが覆っている
@@ -231,26 +299,18 @@ export function plantRoute(api: PlantingApi): void {
         nz = -nz;
       }
       const height = annex.t - annex.b;
-      for (let d = 0.6; d < len - 0.4; d += 1.2) {
-        if (rand() < 0.12) continue;
-        const reach = height * (0.45 + rand() * 0.5);
-        for (let y = annex.b + 0.55; y < annex.b + reach; y += 1.05) {
-          api.card(
-            ax + tx * d + nx * 0.05,
-            y,
-            az + tz * d + nz * 0.05,
-            tx * 0.68,
-            0,
-            tz * 0.68,
-            0,
-            0.66,
-            0,
-            rand() < 0.3 ? [0.9, 1.05, 0.5] : IVY,
-            6,
-            true,
-          );
-        }
+      // ツタは壁の端と屋上を越えない。上端はなだらかに上下し、ところどころ壁が見える
+      const columns = Math.max(1, Math.round((len - 0.3) / 1.1));
+      const phase = rand() * 6.28;
+      const points: IvyPoint[] = [];
+      for (let c = 0; c <= columns; c++) {
+        const d = 0.15 + ((len - 0.3) * c) / columns;
+        const wave = 0.52 + 0.3 * Math.sin(d * 0.31 + phase) + 0.13 * Math.sin(d * 0.83 + phase * 2.3) + (rand() - 0.5) * 0.06;
+        const reach = wave < 0.2 ? 0 : Math.min(height - 0.8, height * wave);
+        points.push({ x: ax + tx * d, z: az + tz * d, bottom: annex.b - 0.2, top: annex.b + reach });
       }
+      // 壁の表は外向きの法線の側
+      ivyWall(api, points, tz * nx - tx * nz > 0 ? 1 : -1, () => IVY);
     }
   }
 
@@ -259,31 +319,23 @@ export function plantRoute(api: PlantingApi): void {
     const top = avenueWallTop(hf, s);
     const [x, z] = routePoint(s, avenueWall.face + 0.55 + rand() * 1.3);
     api.clump(x, z, 1.1 + rand() * 1.3, pick(DEEP, IVY), Math.max(0, top - hf.surfaceAt(x, z)));
-    // ツタ: 壁の面をほぼ覆う。葉の面を上から下へ重ね、裾と上端はふぞろいにする
-    const f = routeFrame(s);
-    const [wx, wz] = routePoint(s, avenueWall.face - 0.04);
-    const ground = hf.heightAt(...routePoint(s, 2.4));
-    const bottom = ground + (rand() < 0.3 ? 0.9 + rand() * 0.9 : 0.1 + rand() * 0.4);
-    const patch: Leaf = rand() < 0.35 ? [0.9, 1.05, 0.5] : IVY;
-    for (let y = top + 0.1; y > bottom; y -= 1.05) {
-      const half = 0.66 + rand() * 0.1;
-      api.card(wx, Math.max(bottom + half * 0.9, y - half * 0.9), wz, f.dx * half, 0, f.dz * half, 0, half, 0, patch, 6, true);
+  }
+  // ツタ: 壁の面をほぼ覆う。裾はところどころ壁が見え、色は壁に沿ってゆるやかに変わる
+  {
+    const points: IvyPoint[] = [];
+    const count = Math.round((avenueWall.to - avenueWall.from - 0.4) / 1.1);
+    for (let i = 0; i <= count; i++) {
+      const s = avenueWall.from + 0.2 + ((avenueWall.to - avenueWall.from - 0.4) * i) / count;
+      const [x, z] = routePoint(s, avenueWall.face);
+      const ground = hf.heightAt(...routePoint(s, 2.4));
+      const bare = Math.max(0, 1.6 * (0.5 + 0.5 * Math.sin(s * 0.41 + 1.3) * Math.sin(s * 0.13 + 0.4) - 0.68));
+      points.push({ x, z, bottom: ground - 0.1 + bare, top: avenueWallTop(hf, s) + 0.14 + (rand() - 0.5) * 0.08 });
     }
-    if (rand() < 0.7) {
-      const half = 0.5 + rand() * 0.3;
-      api.card(
-        wx - f.dz * -0.02,
-        top + 0.1 + rand() * 0.3,
-        wz + f.dx * -0.02,
-        f.dx * half,
-        0,
-        f.dz * half,
-        0,
-        half * 0.8,
-        0,
-        pick(IVY, SUNLIT),
-      );
-    }
+    // 壁の表は道の側 (進む向きの左)
+    ivyWall(api, points, 1, (i) => {
+      const sunny = 0.5 + 0.5 * Math.sin(i * 0.25);
+      return [IVY[0] + 0.12 * sunny, IVY[1] + 0.05 * sunny, IVY[2]];
+    });
   }
   for (const [s, right, h, type] of [
     [219, 6.6, 9.5, 0],
@@ -318,7 +370,7 @@ export function plantRoute(api: PlantingApi): void {
   }
   thicket(306, 326, 5.2, 7.4, 0.5, 0.9, 1.5, DEEP);
   // デッキの端の、丸く刈り込んだ常緑樹
-  for (let i = 0; i < 7; i++) api.clump(22.6 + Math.cos(i * 0.9) * 0.5, 71.2 + Math.sin(i * 0.9) * 0.5, 1.5 + rand() * 0.4, DEEP);
+  for (let i = 0; i < 7; i++) api.clump(27.5 + Math.cos(i * 0.9) * 0.5, 81.4 + Math.sin(i * 0.9) * 0.5, 1.5 + rand() * 0.4, DEEP);
 }
 
 export { IVY, KUDZU, DEEP, SUNLIT, WEED };

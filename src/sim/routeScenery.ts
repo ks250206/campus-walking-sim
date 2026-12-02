@@ -954,10 +954,11 @@ function addJunctionSigns(kit: SceneryKit, tex: Textures): void {
     mb.tri(ia, ib, ic);
     mb.tri(ia, ic, ib);
   }
+  // (右へ分かれる車道と並木道の間の芝に立つ。車道の中心は経路の s = 207 を横切る)
   {
-    const s = 214.5;
+    const s = 211.4;
     const { nx, nz, rot } = facingWalker(s);
-    const [x, z] = routePoint(s, 6.6);
+    const [x, z] = routePoint(s, 8.4);
     const y = hf.heightAt(x, z);
     setHex(mb, 0xb7c3c8);
     mb.box(x, y - 0.1, z, 0.86, 1.95, 0.86, rot);
@@ -966,15 +967,15 @@ function addJunctionSigns(kit: SceneryKit, tex: Textures): void {
     addSignQuad(signMesh, x + nx * 0.435, y + 0.95, z + nz * 0.435, 0.8, 1.7, nx, nz, tex.infoPillar);
     addSignQuad(signMesh, x - nz * 0.435, y + 0.95, z + nx * 0.435, 0.8, 1.7, -nz, nx, tex.infoPillar);
     collision.addCircle(x, z, 0.56, y + 1.9);
-    const [px, pz] = routePoint(s + 1.1, 6.1);
+    const [px, pz] = routePoint(s + 1.0, 8.0);
     const py = addSignPole(kit, px, pz, 2.75);
     addDiscSign(kit, px + nx * 0.05, py + 2.45, pz + nz * 0.05, 0.3, nx, nz, tex.blueArrow);
   }
-  // 右奥: 黄色い警戒標識と青い標識が 1 本の柱に付く
+  // 右奥、R3-A 棟の前の芝: 黄色い警戒標識と青い標識が 1 本の柱に付く
   {
-    const s = 206;
+    const s = 210.2;
     const { nx, nz } = facingWalker(s);
-    const [x, z] = routePoint(s, 15.5);
+    const [x, z] = routePoint(s, 18);
     const y = addSignPole(kit, x, z, 2.9);
     const uv = tex.warning;
     const cx = x + nx * 0.05;
@@ -994,8 +995,8 @@ function addJunctionSigns(kit: SceneryKit, tex: Textures): void {
   }
   // 植え込みの名札 (白い小さな板)
   for (const [s, right] of [
-    [208.5, 7.6],
-    [213.5, 9.3],
+    [210.7, 12.5],
+    [210.9, 15.8],
   ]) {
     const { rot } = facingWalker(s);
     const [x, z] = routePoint(s, right);
@@ -1005,11 +1006,11 @@ function addJunctionSigns(kit: SceneryKit, tex: Textures): void {
     setHex(mb, 0xe7e7e1);
     mb.box(x, y + 0.36, z, 0.03, 0.22, 0.36, rot);
   }
-  // 交差点の右手前: 頭の丸い黒い車止め
+  // 交差点の右手前: 頭の丸い黒い車止め。階段 (幅 14.8 m) の右の縁のすぐ外に並ぶ
   for (const [s, right] of [
-    [196.5, 6.2],
-    [198.6, 8.4],
-    [200.6, 10.6],
+    [196, 7.9],
+    [198.2, 7.9],
+    [200.4, 7.9],
   ]) {
     const [x, z] = routePoint(s, right);
     const y = hf.heightAt(x, z);

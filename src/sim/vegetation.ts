@@ -10,6 +10,7 @@ import { signedDistanceToPolygon } from './heightfield';
 import { rampPoint, woodlandPath } from './j23Approach';
 import { plantRoute } from './routePlanting';
 import { MeshBuilder } from './meshBuilder';
+import { createPaving } from './paving';
 import { mulberry32 } from './rng';
 import { noiseBit } from './shaderBits';
 import type { CampusData } from './types';
@@ -294,10 +295,13 @@ export function buildVegetation(data: CampusData, hf: Heightfield, collision: Co
   };
 
   const trees = data.json.trees;
+  const paving = createPaving(data.json);
   const rand = mulberry32(4259);
   for (let i = 0; i < trees.length; i += 4) {
     const spec: TreeSpec = { x: trees[i], z: trees[i + 1], height: trees[i + 2], type: trees[i + 3] };
     if (!hf.contains(spec.x, spec.z) || inClearing(spec.x, spec.z)) continue;
+    // 道路や歩道の幅の中に幹が来る木は生やさない (あとから足した通路や広げた道と重なるもの)
+    if (paving.onRoad(spec.x, spec.z)) continue;
     const y = hf.surfaceAt(spec.x, spec.z) - 0.15;
     const detailed = campusDistance(spec.x, spec.z) < 55;
     if (detailed) {
@@ -581,12 +585,53 @@ export function buildVegetation(data: CampusData, hf: Heightfield, collision: Co
     hf,
     json: data.json,
     rand: routeRand,
-    clump: (x, z, h, leaf, lift = 0) => hedgeClump(x, hf.surfaceAt(x, z) + lift, z, h, routeRand, false, leaf),
+    clump: (x, z, h, leaf, lift = 0) => {
+      // 壁の上に載せるもの以外は、葉が道や広場にはみ出さない大きさにする (葉の広がりは高さの約 0.6 倍)
+      let height = h;
+      if (lift === 0) {
+        const edge = paving.distance(x, z);
+        const fit = (edge + 0.15) / 0.6;
+        if (edge <= 0 || fit < 0.45) return;
+        height = Math.min(h, fit);
+      }
+      hedgeClump(x, hf.surfaceAt(x, z) + lift, z, height, routeRand, false, leaf);
+    },
     hedge: addClippedHedge,
     tree: (x, z, height, type) => {
+      if (paving.distance(x, z) < 0.3) return;
       const y = hf.surfaceAt(x, z) - 0.15;
       addDetailedTree(builderFor(near, x, z), { x, z, height, type }, y, routeRand);
       collision.addCircle(x, z, 0.16 + height * 0.014, y + height * 0.4);
+    },
+    sheet: (corners, nx, nz, leaf) => {
+      // 壁に張り付いた葉の面。模様は 1 タイル = 2.25 m の縮尺で貼り、面ごとに位置をずらす
+      const SPAN = 2.25;
+      const [u0, v0, u1, v1] = tileRect(6);
+      const mb = builderFor(near, corners[0][0], corners[0][2]);
+      const width = Math.hypot(corners[1][0] - corners[0][0], corners[1][2] - corners[0][2]);
+      const low = Math.min(corners[0][1], corners[1][1]);
+      const high = Math.max(corners[2][1], corners[3][1]);
+      const du = Math.min(1, width / SPAN);
+      const dv = Math.min(1, (high - low) / SPAN);
+      const uo = routeRand() * (1 - du);
+      const vo = routeRand() * (1 - dv);
+      const shade = 0.92 + routeRand() * 0.06;
+      mb.color(shade * leaf[0], shade * leaf[1], shade * leaf[2], 1);
+      mb.setData(0, 0, 0, 0);
+      const ids = corners.map(([x, y, z], i) =>
+        mb.vertex(
+          x,
+          y,
+          z,
+          nx,
+          0.2,
+          nz,
+          u0 + (uo + (i === 1 || i === 2 ? du : 0)) * (u1 - u0),
+          v1 - (vo + Math.min(dv, (y - low) / SPAN)) * (v1 - v0),
+        ),
+      );
+      mb.quad(ids[0], ids[1], ids[2], ids[3]);
+      mb.quad(ids[3], ids[2], ids[1], ids[0]);
     },
     card: (x, y, z, ax, ay, az, bx, by, bz, leaf, tile = 4, solid = false) => {
       const mb = builderFor(near, x, z);
