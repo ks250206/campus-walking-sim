@@ -24,6 +24,7 @@ import type { CampusData, Landmark } from './types';
 import { buildVegetation } from './vegetation';
 import { Decks } from './decks';
 import { applyCampusExtras } from './extras';
+import { correctMapData } from './mapCorrections';
 import { renderMapImage } from './mapImage';
 import type { MapImage } from './mapImage';
 
@@ -182,6 +183,8 @@ export class Simulator {
     await nextFrame();
     const hf = new Heightfield(data.terrain, json.terrain);
     const collision = new CollisionWorld();
+    // 現地と合わない地図データ (池の外形など) を先に直す
+    correctMapData(json);
     prepareTerrain(json, hf);
     // 地図データに無い通路 (ブリッジ下の通り抜け・トンネル・階段) を補う
     const extras = applyCampusExtras(json, hf);

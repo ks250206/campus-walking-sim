@@ -5,6 +5,8 @@ import type { Decks } from './decks';
 import type { CampusExtras, StairSpec, TunnelSpec, WoodDeckSpec } from './extras';
 import { approachLength, approachPoint, entranceHedge, gateForward, gatePoint, underpassWalk, okabeBeds, okabeHedge } from './gateApproach';
 import { addGateModels } from './gateModels';
+import { addHallRoof } from './hallRoof';
+import { addNameTowers } from './nameTowers';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon, signedDistanceToPolygon } from './heightfield';
 import { doorNormal, entrancePoint, forkDistance, rearCourtPoint, rampOut, rampPoint, woodlandPath } from './j23Approach';
@@ -102,6 +104,8 @@ export function buildProps(data: CampusData, hf: Heightfield, collision: Collisi
   addWalkVerges(mb, hf);
   addG1TreeDetails(mb, hf, collision);
   addGateModels(mb, extras.gates, hf, collision);
+  addHallRoof(mb, json);
+  const names = addNameTowers(mb, json);
   addJ23Entrance(mb, signMesh, signs, hf, collision);
   addJ23RearEntrance(mb, hf, collision);
   addBuildingSigns(mb, signMesh, signs, json, hf, campusRoads, collision);
@@ -169,6 +173,7 @@ export function buildProps(data: CampusData, hf: Heightfield, collision: Collisi
     );
   }
 
+  if (names) node.addChild(names);
   const water = buildWater(json, hf);
   if (water) node.addChild(water);
   return { node, lampMaterial, lampPositions };
@@ -1165,24 +1170,6 @@ function addBuildingSigns(
       const x = 8.18,
         z = 53.99;
       addSignQuad(signMesh, x, hf.heightAt(x, z) + 1.52, z, 0.93, 0.62, 0.629, 0.777, uv);
-    }
-    if (b.n === 'R3本棟') {
-      // 中庭の写真では左端の塔屋に白い「R3」の切り文字が載る。
-      const uv = signs.add(180, 104, (ctx, w, h) => {
-        ctx.fillStyle = '#bcbcb7';
-        ctx.fillRect(0, 0, w, h);
-        ctx.font = 'bold 82px Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#777a78';
-        ctx.fillText('R3', w / 2 + 2, h / 2 + 3);
-        ctx.fillStyle = '#f6f6f0';
-        ctx.fillText('R3', w / 2, h / 2);
-      });
-      // PLATEAU中庭側北隅から壁沿いに1.4 m。銘板は塔屋の表面に沿わせる。
-      const tx = -23.58 / Math.hypot(23.58, 19.51);
-      const tz = 19.51 / Math.hypot(23.58, 19.51);
-      addSignQuad(signMesh, -19.22 + tx * 1.4 - tz * 0.35, b.t - 0.13, 19.58 + tz * 1.4 + tx * 0.35, 2.55, 1.45, -tz, tx, uv);
     }
     let cx = 0;
     let cz = 0;

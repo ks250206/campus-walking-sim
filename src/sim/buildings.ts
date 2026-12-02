@@ -13,6 +13,7 @@ import type { Heightfield } from './heightfield';
 import { pointInPolygon, signedDistanceToPolygon } from './heightfield';
 import { doorNormal, entrancePoint, glassMidpoint } from './j23Approach';
 import { FacadeEdge, addR3CourtyardFront, addTowerBraces, addWorkshopFront, addWorkshopRoof } from './landmarkFacades';
+import { hasCoreTowers } from './nameTowers';
 import { MeshBuilder, linearRgb } from './meshBuilder';
 import { hash2, mulberry32 } from './rng';
 import { surfaceBit } from './shaderBits';
@@ -522,7 +523,7 @@ function addFlatRoof(
     return;
   }
   // 屋上の設備 (空調機・塔屋)。大きな建物ほど多い
-  if (area < 220 || !(b.c || area > 500)) return;
+  if (b.bareRoof || area < 220 || !(b.c || area > 500)) return;
   const rot = Math.atan2(-obb.az, obb.ax);
   const place = (margin: number): [number, number] | null => {
     for (let tries = 0; tries < 12; tries++) {
@@ -537,8 +538,8 @@ function addFlatRoof(
     }
     return null;
   };
-  if (height > 22) {
-    // 塔屋 (エレベータ機械室)
+  if (height > 22 && !hasCoreTowers(b)) {
+    // 塔屋 (エレベータ機械室)。コアの塔を個別に作る棟には置かない
     const p = place(5);
     if (p) {
       roofs.color(wallColor[0] * 0.95, wallColor[1] * 0.95, wallColor[2] * 0.95, 1);

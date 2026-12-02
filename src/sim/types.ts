@@ -30,6 +30,8 @@ export interface BuildingData {
   u?: string;
   /** 高さが推定値 */
   est?: 1;
+  /** 屋上を個別に作る棟 (屋上設備を自動で置かない) */
+  bareRoof?: boolean;
 }
 
 export interface RoadData {

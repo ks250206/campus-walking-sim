@@ -428,22 +428,21 @@ export const FACADE_STYLES = {
     groundH: 4.0,
   },
   /** H1 棟 (大学会館・食堂): 円形のガラス壁に白い帯 */
-  // 経路動画 (22 秒) では、上の階は銀色の横ルーバーの帯が窓の上下を巻いている
+  // 池・芝生の側は全面ガラスのカーテンウォール。西側のルーバーは hallRoof.ts で個別に付ける
   h1: {
     ...base,
     walls: [0xe6e7ec],
-    accent: 0xb4babd,
+    accent: 0xe6e7ec,
     frame: 0xeef0f2,
-    glass: 0x5f8b9b,
-    skyTint: 0.36,
+    glass: 0x548ca0,
+    skyTint: 0.41,
     reflect: 0.7,
-    louver: 0.9,
     floorH: 4.3,
     groundH: 4.5,
     bayW: 1.5,
     winW: 1,
-    winH: 0.58,
-    sill: 0.22,
+    winH: 0.74,
+    sill: 0.08,
     frameT: 0.05,
     mullions: 1,
     transom: 0.7,
