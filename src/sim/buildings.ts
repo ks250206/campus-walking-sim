@@ -252,10 +252,12 @@ export function buildBuildings(
           const plain = len < 1.1 || isEnd || cut;
           const flag = isEnd && style.ends === 'brace' && len > 10 ? 2 : plain ? 1 : 0;
           const edge = new FacadeEdge(x0, z0, tx, tz, len);
-          const courtyard = styleId === 'slabR3' && nx < -0.5 && nz < -0.5 && len > 25;
-          const face = glazed ? wallBuilder('j23Atrium') : courtyard ? wallBuilder('r3Court') : mb;
+          // R3 高層棟は、中庭の面も反対の面も、ルーバーの手すりが各階に張り出す
+          const louvred = styleId === 'slabR3' && !across && len > 25;
+          const courtyard = louvred && nx < -0.5 && nz < -0.5;
+          const face = glazed ? wallBuilder('j23Atrium') : louvred ? wallBuilder('r3Court') : mb;
           if (glazed) face.color(0.58, 0.66, 0.68, 1);
-          if (courtyard) face.color(...linearRgb(FACADE_STYLES.r3Court.walls[0]));
+          if (louvred) face.color(...linearRgb(FACADE_STYLES.r3Court.walls[0]));
           const bays = plain ? 1 : Math.max(1, Math.round(len / (glazed ? FACADE_STYLES.j23Atrium.bayW : style.bayW)));
           // 中庭からは玄関1が地上1階に見え、反対の斜面には地階が露出する。
           const baseY = courtyard ? hf.heightAt(...edge.at(len * 0.49, 0.85)) : b.b;
@@ -320,8 +322,8 @@ export function buildBuildings(
             edge.box(roofs, 12.03, 0.23, floor + 0.89, 0.16, 0.045, 0.08, 0x696e6d);
           } else if (styleId === 'r3Low' && !across && len > 50) {
             addWorkshopFront(roofs, edge, b.b, wallTop, bays, hf, collision);
-          } else if (courtyard) {
-            addR3CourtyardFront(roofs, edge, baseY, wallTop, style.groundH / scale, style.floorH / scale);
+          } else if (louvred) {
+            addR3CourtyardFront(roofs, edge, baseY, wallTop, style.groundH / scale, style.floorH / scale, courtyard);
           }
         }
       }

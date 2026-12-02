@@ -64,19 +64,21 @@ export function wingWallTop(hf: Heightfield, along: number): number {
  * 並木道の右 (R3 棟側) の擁壁。道は H1・H2 棟へ向かって下り、R3 棟の地盤は高いままなので、
  * 壁は下るほど高くなる。face は道の中心から壁の面まで、depth は壁の上の植え込みの奥行き。
  */
-export const avenueWall = { from: 217, to: 303.5, face: 3.55, depth: 2.4 };
+// 壁は R3 棟の中庭の角で折り返す。その先は塔の足元まで並木道の高さに掘り下げてある (r3Block.ts)
+export const avenueWall = { from: 217, to: 299.9, face: 3.55, depth: 2.4 };
 
 /** 擁壁の上端 (奥の地盤) の高さ */
 export function avenueWallTop(hf: Heightfield, s: number): number {
   const road = hf.heightAt(...routePoint(s, 2.4));
-  const upper = hf.heightAt(...routePoint(s, 9.5));
-  // 上の端は道から立ち上がり、下の端は H1・H2 棟の前で地盤ごと下がる
+  // 奥の地盤は中庭の高さ。壁の端の先は掘り下げてあるので、端の手前で測る
+  const upper = hf.heightAt(...routePoint(Math.min(s, avenueWall.to - 9), 9.5));
+  // 上の端は道から立ち上がる
   const rise = Math.min(1, (s - avenueWall.from + 2) / 9);
   return road + Math.max(0.55, (upper - road) * rise);
 }
 
 /** ツタで覆う壁の面に沿った点。bottom〜top の高さを葉で埋める */
-interface IvyPoint {
+export interface IvyPoint {
   x: number;
   z: number;
   bottom: number;
@@ -88,7 +90,7 @@ interface IvyPoint {
  * 隣どうしで上端・下端がつながるので、柱ごとの段にならない。上端には小さな葉を散らす。
  * side は、進む向きの左 (1) と右 (-1) のどちらが壁の表か。
  */
-function ivyWall(api: PlantingApi, points: IvyPoint[], side: 1 | -1, tint: (i: number) => Leaf): void {
+export function ivyWall(api: PlantingApi, points: IvyPoint[], side: 1 | -1, tint: (i: number) => Leaf): void {
   const { rand } = api;
   for (let i = 0; i + 1 < points.length; i++) {
     const a = points[i];
@@ -358,17 +360,14 @@ export function plantRoute(api: PlantingApi): void {
   }
   thicket(267.5, 275.5, -7.6, -5.2, 0.5, 0.9, 0.9, DEEP);
 
-  // ---- H1・H2 棟の手前: モミジ。右は白い低い壁の奥の芝に立つ
+  // ---- H1・H2 棟の手前: モミジ。右 (R3 棟の塔の足元) の植え込みは r3Block.ts で植える
   for (const [s, right, h] of [
     [301, -6.5, 5.6],
     [308, -8.8, 5],
     [316, -6.8, 5.4],
-    [311, 7.2, 5.8],
-    [321.5, 7.6, 6.2],
   ]) {
     api.tree(...routePoint(s, right), h, 2);
   }
-  thicket(306, 326, 5.2, 7.4, 0.5, 0.9, 1.5, DEEP);
   // デッキの端の、丸く刈り込んだ常緑樹
   for (let i = 0; i < 7; i++) api.clump(27.5 + Math.cos(i * 0.9) * 0.5, 81.4 + Math.sin(i * 0.9) * 0.5, 1.5 + rand() * 0.4, DEEP);
 }

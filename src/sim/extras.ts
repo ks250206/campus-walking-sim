@@ -1,5 +1,6 @@
 import { addGatePaths, campusGates, type CampusGate } from './campusGates';
 import { prepareGrounds, prepareHallTerrace, type Grounds } from './campusGrounds';
+import { prepareLabBlocks, type LabBlocks } from './labBlocks';
 import { okabeBeds, okabeHedge } from './gateApproach';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon } from './heightfield';
@@ -102,6 +103,8 @@ export interface WoodDeckSpec {
 export interface CampusExtras {
   /** 中庭・グラウンド・ホールのテラスなど、写真から起こした屋外の場所 */
   grounds: Grounds;
+  /** R3 高層棟・J1 棟のまわりの外構 */
+  labBlocks: LabBlocks;
   /** 歩道と一段低い階段との間の擁壁 */
   retainingWalls: RetainingWall[];
   gates: CampusGate[];
@@ -565,6 +568,10 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
   // G 地区の中庭とグラウンド (グラウンドから駐車場へ下りる階段を含む)
   const grounds = prepareGrounds(json, hf);
   exteriorStairs.push(...grounds.stairs);
+  // R3 高層棟・J1 棟のまわり (H2 棟わきの階段の上端は、ここでならした小道の高さに合わせる)
+  const labBlocks = prepareLabBlocks(json, hf);
+  exteriorStairs.push(...labBlocks.stairs);
+  grounds.platforms.push(...labBlocks.slabs);
   // 建物わきの階段 (H2 棟・G5 棟)
   const side = addSideStairs(json, hf);
   exteriorStairs.push(...side.stairs);
@@ -643,8 +650,10 @@ export function applyCampusExtras(json: CampusJson, hf: Heightfield): CampusExtr
     strips,
     retainingWalls: side.walls,
     grounds,
+    labBlocks,
     clearings: [
       ...side.clearings,
+      ...labBlocks.clearings,
       ...grounds.clearings,
       ...j23Clearings,
       ...backStairs.map((s) => ({ p: [s.ax, s.az, s.bx, s.bz], radius: 2.4 })),

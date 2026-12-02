@@ -1159,18 +1159,6 @@ function addHallApproach(kit: SceneryKit, tex: Textures): void {
     }
     collision.addCircle(x, z, 0.07, y + 2.7);
   }
-
-  // 並木道の下の端、右: 芝の斜面を留める白い低い壁 (道に沿って下がる)
-  for (let s = 305; s < 327; s += 2.2) {
-    const f = routeFrame(s + 1.1);
-    const [x, z] = routePoint(s + 1.1, 4.4);
-    const road = hf.heightAt(...routePoint(s + 1.1, 3));
-    setHex(mb, 0xdcdbd4, 0.97 + ((Math.round(s * 5) * 3) % 4) * 0.012);
-    mb.box(x, road - 0.4, z, 2.22, 1.3 - (s - 305) * 0.02, 0.28, Math.atan2(-f.dz, f.dx));
-    const a = routePoint(s, 4.27);
-    const b = routePoint(s + 2.2, 4.27);
-    collision.addSegment(a[0], a[1], b[0], b[1], road + 0.95);
-  }
 }
 
 // ---------------------------------------------------------------- G1 棟の妻面の前

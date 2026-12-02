@@ -86,15 +86,15 @@ export function addSideStairs(json: CampusJson, hf: Heightfield): SideStairs {
     const topY = hf.heightAt(...at(-3.2, 3.6));
     const bottomY = hf.heightAt(...at(20.2, 3.2));
     stairs.push(...stairFlights(top, bottom, topY, bottomY, 3, 0.8, 1.8));
-    const upper = at(-7, 6.5);
-    const terrace = at(-12, 13);
+    // 上端は、R3 棟の南東の面に沿う小道 (r3Block.ts) から分かれる
+    const path = at(-4.2, 3.4);
     const plaza: Point = [-3.6, 72.2];
     json.roads.push(
       { k: 'steps', n: 'H2棟わきの階段', c: 1, w: 1.8, noLamps: true, p: [...top, ...bottom] },
-      { k: 'footway', c: 1, w: 2, noLamps: true, sf: 'paving_stones', p: [...terrace, ...upper, ...top] },
+      { k: 'footway', c: 1, w: 2, noLamps: true, sf: 'paving_stones', p: [...path, ...top] },
       { k: 'footway', c: 1, w: 2, noLamps: true, sf: 'paving_stones', p: [...bottom, ...plaza, 1.2, 70.6] },
     );
-    clearings.push({ p: [...terrace, ...upper, ...top, ...bottom, ...plaza], radius: 2.6 });
+    clearings.push({ p: [...path, ...top, ...bottom, ...plaza], radius: 2.6 });
   }
 
   // ---- G5 棟: 外周道路の歩道 → 踊り場 → G5 棟わきの通路

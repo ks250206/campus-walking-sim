@@ -8,7 +8,8 @@ import { approachPoint, entranceHedge, gatePoint, underpassWalk, okabeHedge } fr
 import type { Heightfield } from './heightfield';
 import { signedDistanceToPolygon } from './heightfield';
 import { rampPoint, woodlandPath } from './j23Approach';
-import { plantRoute } from './routePlanting';
+import { plantLabBlocks } from './labBlocks';
+import { plantRoute, type PlantingApi } from './routePlanting';
 import { MeshBuilder } from './meshBuilder';
 import { createPaving } from './paving';
 import { mulberry32 } from './rng';
@@ -581,7 +582,7 @@ export function buildVegetation(data: CampusData, hf: Heightfield, collision: Co
 
   // すずかけ門から G1 棟までの経路沿いの植栽 (動画から読み取ったもの)
   const routeRand = mulberry32(8301);
-  plantRoute({
+  const planting: PlantingApi = {
     hf,
     json: data.json,
     rand: routeRand,
@@ -641,7 +642,10 @@ export function buildVegetation(data: CampusData, hf: Heightfield, collision: Co
       mb.setData(0.008, routeRand() * 6.28, 0, 0);
       addCard(mb, x, y, z, ax, ay, az, bx, by, bz, x, y - 0.5, z, tile, routeRand() < 0.5);
     },
-  });
+  };
+  plantRoute(planting);
+  // R3 高層棟・J1 棟のまわりの植栽
+  plantLabBlocks(planting, extras.labBlocks);
 
   for (const [map, shadow] of [
     [near, true],

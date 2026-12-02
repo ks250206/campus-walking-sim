@@ -16,6 +16,7 @@ import { SignAtlas, addRail, addSignQuad, doubleQuad, pavingBand, railSpan, setH
 import { nearestOnRoute } from './routeFrame';
 import { addRouteScenery } from './routeScenery';
 import { g1Tree } from './suzukakeWalk';
+import { addLabBlocks } from './labBlocks';
 import { parkedCars } from './parking';
 import { hash2, mulberry32 } from './rng';
 import { deckBit, surfaceBit } from './shaderBits';
@@ -107,28 +108,21 @@ export function buildProps(data: CampusData, hf: Heightfield, collision: Collisi
   addGateModels(mb, extras.gates, hf, collision);
   addHallRoof(mb, json);
   const names = addNameTowers(mb, json);
-  const placed = addGrounds(
-    {
-      mb,
-      lamps,
-      hf,
-      collision,
-      car: (x, z, dx, dz, color, tall) => {
-        const length = tall ? 4.7 : 4.2;
-        addCar(mb, x, hf.heightAt(x, z), z, Math.atan2(-dz, dx), color, length, 1.74, tall);
-        collision.addRing(
-          [
-            [-1, -1],
-            [1, -1],
-            [1, 1],
-            [-1, 1],
-          ].flatMap(([a, b]) => [x + (dx * a * length) / 2 - (dz * b * 1.74) / 2, z + (dz * a * length) / 2 + (dx * b * 1.74) / 2]),
-          hf.heightAt(x, z) + 1.6,
-        );
-      },
-    },
-    extras.grounds,
-  );
+  const car = (x: number, z: number, dx: number, dz: number, color: number, tall: boolean): void => {
+    const length = tall ? 4.7 : 4.2;
+    addCar(mb, x, hf.heightAt(x, z), z, Math.atan2(-dz, dx), color, length, 1.74, tall);
+    collision.addRing(
+      [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ].flatMap(([a, b]) => [x + (dx * a * length) / 2 - (dz * b * 1.74) / 2, z + (dz * a * length) / 2 + (dx * b * 1.74) / 2]),
+      hf.heightAt(x, z) + 1.6,
+    );
+  };
+  const placed = addGrounds({ mb, lamps, hf, collision, car }, extras.grounds);
+  placed.meshes.push(...addLabBlocks({ mb, hf, collision, signMesh, signs, car }, extras.labBlocks));
   addJ23Entrance(mb, signMesh, signs, hf, collision);
   addJ23RearEntrance(mb, hf, collision);
   addBuildingSigns(mb, signMesh, signs, json, hf, campusRoads, collision);

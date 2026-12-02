@@ -28,7 +28,17 @@ interface TowerSpec {
   rise?: number | number[];
   /** 棟名を付けるコアと面 */
   label?: { text: string; core: number; faces: Face[]; width?: number };
+  /**
+   * コアが、すき間 (幅 gap) をはさんで並ぶ 2 本の塔になっている棟。塔は地面から立ち上げる。
+   * crown は頂部の形: 'frame' は柱と梁だけの枠、'box' は立ち上がりの壁で囲った箱
+   */
+  twin?: { gap: number; crown: 'frame' | 'box' };
 }
+
+/** 2 本の塔の外壁が、棟の外形 (LOD1) より外へ出る寸法。妻面と側面 */
+export const TWIN_END = 0.4;
+export const TWIN_SIDE = 0.1;
+const CROWN_HEIGHT = { frame: 1.9, box: 1.15 };
 
 const TOWERS: Record<string, TowerSpec> = {
   // 文字: 中央のコアの、北西の面 (空撮で確認)
@@ -58,9 +68,12 @@ const TOWERS: Record<string, TowerSpec> = {
   R3本棟: {
     axis: [0.77, -0.638],
     cores: [
-      [-19.4, -15.3, -5.6, 5.2],
-      [15.3, 19.5, -5.3, 5.4],
+      [-19.5, -15.3, -5.6, 5.2],
+      [15.3, 19.4, -5.3, 5.4],
     ],
+    // 両端とも 2 本の塔が並び、頂部は柱と梁の枠だけになっている (Google Earth で確認)
+    rise: 5,
+    twin: { gap: 1.3, crown: 'frame' },
     label: { text: 'R3', core: 1, faces: ['v-'] },
   },
   // 文字: 北東の端の塔。並木道の側から見える妻面 (写真で確認)
@@ -87,8 +100,11 @@ const TOWERS: Record<string, TowerSpec> = {
     axis: [0.768, -0.641],
     cores: [
       [-22.8, -16.8, -7.1, 7.1],
-      [16.7, 23.0, -7.1, 7.1],
+      [16.7, 22.95, -7.1, 7.1],
     ],
+    // 両端とも 2 本の塔のあいだに階段の踊り場がはさまる (Google Earth で確認)
+    rise: 4.4,
+    twin: { gap: 3.0, crown: 'box' },
     label: { text: 'J1', core: 1, faces: ['v-'] },
   },
   // 文字: 北東の端の塔。すずかけホールの側から見える妻面 (写真で確認)
@@ -206,7 +222,63 @@ export function addNameTowers(mb: MeshBuilder, json: CampusJson): Mesh3D | null 
       const named = spec.label?.core === index;
       const base = Array.isArray(spec.rise) ? spec.rise[index] : (spec.rise ?? 3.8);
       const rise = base > 0 && named && !Array.isArray(spec.rise) && spec.rise === undefined ? base + 1.3 : base;
-      if (rise > 0) {
+      const twin = spec.twin;
+      // 2 本の塔: 妻面の向き (外) と、塔の外壁の範囲
+      const outward = (u0 + u1) / 2 > 0 ? 1 : -1;
+      const uOut = outward > 0 ? u1 + TWIN_END : u0 - TWIN_END;
+      const uIn = outward > 0 ? u0 : u1;
+      const crown = twin ? CROWN_HEIGHT[twin.crown] : 0;
+      if (twin) {
+        const foot = Math.min(b.b, b.g[0]) - 1;
+        const top = b.t + rise;
+        const mid = (v0 + v1) / 2;
+        const length = Math.abs(uOut - uIn);
+        for (const [a, c] of [
+          [v0 - TWIN_SIDE, mid - twin.gap / 2],
+          [mid + twin.gap / 2, v1 + TWIN_SIDE],
+        ]) {
+          const [x, z] = at((uIn + uOut) / 2, (a + c) / 2);
+          const width = c - a;
+          mb.color(wr * 0.97, wg * 0.97, wb * 0.97, 1);
+          mb.box(x, foot, z, length, top - crown - foot, width, rot);
+          if (twin.crown === 'frame') {
+            // 四隅の柱と、それをつなぐ梁
+            for (const su of [-1, 1]) {
+              for (const sv of [-1, 1]) {
+                const [px, pz] = at((uIn + uOut) / 2 + su * (length / 2 - 0.22), (a + c) / 2 + sv * (width / 2 - 0.22));
+                mb.box(px, top - crown, pz, 0.44, crown - 0.4, 0.44, rot, false);
+              }
+            }
+            for (const sv of [-1, 1]) {
+              const [px, pz] = at((uIn + uOut) / 2, (a + c) / 2 + sv * (width / 2 - 0.22));
+              mb.box(px, top - 0.4, pz, length, 0.4, 0.44, rot, true, true);
+            }
+            for (const su of [-1, 1]) {
+              const [px, pz] = at((uIn + uOut) / 2 + su * (length / 2 - 0.22), (a + c) / 2);
+              mb.box(px, top - 0.4, pz, 0.44, 0.4, width - 0.88, rot, true, true);
+            }
+            // 枠の中の床は防水の薄緑
+            mb.color(0.42, 0.66, 0.5, 1);
+            mb.box(x, top - crown, z, length - 0.3, 0.03, width - 0.3, rot);
+          } else {
+            // 立ち上がりの壁で囲った箱。中は暗い
+            for (const sv of [-1, 1]) {
+              const [px, pz] = at((uIn + uOut) / 2, (a + c) / 2 + sv * (width / 2 - 0.11));
+              mb.box(px, top - crown, pz, length, crown, 0.22, rot, true);
+            }
+            for (const su of [-1, 1]) {
+              const [px, pz] = at((uIn + uOut) / 2 + su * (length / 2 - 0.11), (a + c) / 2);
+              mb.box(px, top - crown, pz, 0.22, crown, width - 0.44, rot, true);
+            }
+            mb.color(wr * 0.4, wg * 0.4, wb * 0.4, 1);
+            mb.box(x, top - crown, z, length - 0.4, 0.03, width - 0.4, rot);
+          }
+        }
+        // 塔のあいだの奥まった面は影になる
+        const [sx, sz] = at(outward > 0 ? u1 + 0.02 : u0 - 0.02, mid);
+        mb.color(wr * 0.5, wg * 0.5, wb * 0.52, 1);
+        mb.box(sx, foot, sz, 0.04, b.t - foot, twin.gap, rot, false);
+      } else if (rise > 0) {
         const [x, z] = at((u0 + u1) / 2, (v0 + v1) / 2);
         // 打ち放しのコンクリート: 外壁より少し暗い
         mb.color(wr * 0.88, wg * 0.88, wb * 0.88, 1);
@@ -220,14 +292,18 @@ export function addNameTowers(mb: MeshBuilder, json: CampusJson): Mesh3D | null 
       for (const face of spec.label.faces) {
         const along = face[0] === 'v';
         const sign = face[1] === '+' ? 1 : -1;
-        const width = along ? u1 - u0 : v1 - v0;
-        const [fx, fz] = along ? at((u0 + u1) / 2, sign > 0 ? v1 : v0) : at(sign > 0 ? u1 : u0, (v0 + v1) / 2);
+        // 2 本の塔では、側面の文字は外壁の張り出しぶん外に付く (妻面には付けない)
+        if (twin && !along) continue;
+        const centre = twin ? (uIn + uOut) / 2 : (u0 + u1) / 2;
+        const width = along ? (twin ? Math.abs(uOut - uIn) : u1 - u0) : v1 - v0;
+        const skin = twin ? TWIN_SIDE : 0;
+        const [fx, fz] = along ? at(centre, sign > 0 ? v1 + skin : v0 - skin) : at(sign > 0 ? u1 : u0, (v0 + v1) / 2);
         const nx = (along ? vx : ux) * sign;
         const nz = (along ? vz : uz) * sign;
         const w = spec.label.width ?? Math.min(2.7, width * 0.62);
         const h = (w * LABEL_H) / LABEL_W;
-        // 塔の上端の少し下
-        const y = b.t + rise - 0.55 - h / 2;
+        // 塔の上端の少し下 (頂部の枠や立ち上がりの下)
+        const y = b.t + rise - crown - 0.55 - h / 2;
         addSignQuad(letters, fx + nx * 0.03, y, fz + nz * 0.03, w, h, nx, nz, uv);
       }
     });

@@ -121,23 +121,32 @@ export function addWorkshopFront(
   }
 }
 
-/** 中庭に向いたR3高層棟。低層棟との取り合いまでの開いた間口に玄関1がある。 */
-export function addR3CourtyardFront(mb: MeshBuilder, edge: FacadeEdge, base: number, top: number, firstSlab: number, story: number): void {
-  const entrance = edge.length * 0.49;
-  const tile = 0xb86541;
-  edge.box(mb, entrance, 0.84, base - 0.15, 4.3, 0.19, 1.75, tile);
-  edge.box(mb, entrance, 0.08, base + 0.04, 3.96, 2.73, 0.18, 0xbec2bc);
-  for (let i = 0; i < 4; i++) edge.box(mb, entrance + (i - 1.5) * 0.91, 0.19, base + 0.14, 0.86, 2.45, 0.09, 0x697572);
-  edge.box(mb, entrance, 0.25, base + 2.22, 3.9, 0.065, 0.07, 0xc0c5c1);
-  edge.box(mb, entrance, 0.7, base + 2.77, 4.3, 0.16, 1.52, 0xc7c8bf);
+/** R3高層棟の長辺。各階にルーバーの手すりが張り出す。中庭の面には、低層棟との取り合いの手前に玄関1がある。 */
+export function addR3CourtyardFront(
+  mb: MeshBuilder,
+  edge: FacadeEdge,
+  base: number,
+  top: number,
+  firstSlab: number,
+  story: number,
+  entry = true,
+): void {
+  // 玄関1は中庭の面だけ。庇・赤いタイル・館名の壁は r3Block.ts で作る
+  if (entry) {
+    const entrance = edge.length * 0.49;
+    edge.box(mb, entrance, 0.08, base + 0.04, 3.96, 2.73, 0.18, 0xbec2bc);
+    for (let i = 0; i < 4; i++) edge.box(mb, entrance + (i - 1.5) * 0.91, 0.19, base + 0.14, 0.86, 2.45, 0.09, 0x697572);
+    edge.box(mb, entrance, 0.25, base + 2.22, 3.9, 0.065, 0.07, 0xc0c5c1);
+  }
 
   const width = edge.length - 1.3;
   const center = edge.length / 2;
   for (const s of [1.4, edge.length - 1.4]) edge.box(mb, s, 0.03, top - 1.35, 2.8, 2.05, 0.6, 0xbcbcb7);
   for (let y = base + firstSlab; y < top - 1.6; y += story) {
     edge.box(mb, center, 0.55, y - 0.17, width, 0.19, 1.1, 0xa4a8a6);
-    edge.box(mb, center, 0.98, y + 0.05, width, 1.03, 0.045, 0x8e9796);
-    for (let i = 0; i < 7; i++) edge.box(mb, center, 1.07, y + 0.03 + i * 0.17, width, 0.105, 0.14, 0xd2d7d4);
+    edge.box(mb, center, 0.98, y + 0.05, width, 1.03, 0.045, 0x818d95);
+    // アルミのルーバーは空を映して青みがかって見える
+    for (let i = 0; i < 7; i++) edge.box(mb, center, 1.07, y + 0.03 + i * 0.17, width, 0.105, 0.14, 0xc3ccd2);
     for (let s = 0.82; s < width; s += 3.25) edge.box(mb, s, 0.99, y, 0.075, 1.15, 0.1, 0x757d7d);
   }
 }

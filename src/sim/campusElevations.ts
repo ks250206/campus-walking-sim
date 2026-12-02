@@ -62,6 +62,15 @@ export function addCampusElevation(
     if (y < from + 0.21) continue;
     box(mid, depth / 2 - 0.04, y - 0.2, len - 0.1, balcony ? 0.23 : 0.29, depth, style.walls[0]);
     if (!balcony) continue;
+    if (id === 'slabJ1') {
+      // J1 棟の手すりはコンクリートの腰壁。バルコニーには柱間ごとに室外機が並ぶ (Google Earth で確認)
+      box(mid, depth - 0.08, y, len - 0.14, 1.02, 0.14, style.walls[0]);
+      const spans = Math.max(1, Math.round(len / 8));
+      for (let i = 0; i < spans; i++) {
+        for (const t of [0.24, 0.8]) box(((i + t) * len) / spans, depth - 0.42, y + 1.02, 0.82, 0.3, 0.32, 0xe2e3df);
+      }
+      continue;
+    }
     // 張り出した床先の手すりと支柱。離れた視点でも開口越しの空間を残す。
     for (const h of [0.33, 0.68, 0.96]) box(mid, depth - 0.1, y + h, len - 0.18, 0.09, 0.1, style.accent);
     for (let s = 0.25; s < len - 0.1; s += len / bays) box(s, depth - 0.12, y + 0.025, 0.067, 1.0, 0.08, style.frame);
